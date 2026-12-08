@@ -2,7 +2,7 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -77,6 +77,11 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}],
     )
 
+    follow_robocar = ExecuteProcess(
+        cmd=[os.path.join(pkg_bringup, 'scripts', 'follow_robocar.py')],
+        output='screen',
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true', description='Open RViz2.'),
         DeclareLaunchArgument(
@@ -90,4 +95,5 @@ def generate_launch_description():
         cmd_vel_adapter,
         rviz,
         TimerAction(period=1.0, actions=[spawn_robocar]),
+        TimerAction(period=2.0, actions=[follow_robocar]),
     ])

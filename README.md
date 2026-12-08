@@ -9,14 +9,18 @@
 - `robot_description` — Xacro/URDF дифференциального `robocar` (`urdf/robocar.urdf.xacro`, `config/robocar_params.yaml`) с моделью камеры, RPLIDAR C1 (на высоте `156 мм`), IMU и дифференциального привода.
 - `robot_bringup` — мир Gazebo `autorace_2026.sdf`, меши трассы и неровностей `620 × 75 × 12,5 мм`, конфигурация `ros_gz_bridge`, launch `autorace_2026.launch.py` и профиль RViz2.
 - `referee_console` — адаптер `/cmd_vel` (`TwistStamped` → `Twist` с watchdog `0,35 с`) и пульт трассы `sim_track_control` (светофор, шлагбаум, случайная расстановка блоков и парковки).
+- `robocar_controller` — базовый автопилот из ветки `base`: Pure Pursuit по разметке, объезд блоков, старт по светофору и защитные остановки. Подробное описание, запуск и отладка — в [README контроллера](robocar_controller/README.md).
 
 ## Сборка и запуск (ROS 2 Lyrical + Gazebo Jetty)
+
+Для версии с автопилотом используйте ветку `base` этого репозитория.
 
 ```bash
 mkdir -p ~/autorace_ws/src
 cd ~/autorace_ws/src
-git clone https://github.com/virusapex/my_robot.git
+git clone --branch base https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git my_robot
 cd ~/autorace_ws
+source /opt/ros/lyrical/setup.bash
 rosdep install --from-paths src --ignore-src -r -i -y
 colcon build --symlink-install
 source install/setup.bash

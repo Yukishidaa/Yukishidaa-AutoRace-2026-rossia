@@ -11,6 +11,12 @@ install(
   DESTINATION share/${PROJECT_NAME}/launch
 )
 
+install(
+  PROGRAMS
+    scripts/follow_robocar.py
+  DESTINATION share/${PROJECT_NAME}/scripts
+)
+
 # Install project configuration files
 install(
   DIRECTORY
