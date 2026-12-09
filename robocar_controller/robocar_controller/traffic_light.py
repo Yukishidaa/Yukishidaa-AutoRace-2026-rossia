@@ -32,7 +32,8 @@ class StartTrafficLight:
             return self.color
         height, width = image.shape[:2]
         x0, x1 = int(width * 0.08), int(width * 0.92)
-        y0, y1 = int(height * 0.16), int(height * 0.55)
+        # The road markings begin just below the traffic light at the start line.
+        y0, y1 = int(height * 0.16), int(height * 0.52)
         hsv = cv2.cvtColor(image[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
         red = cv2.bitwise_or(
             cv2.inRange(hsv, (0, 130, 130), (8, 255, 255)),
@@ -44,40 +45,50 @@ class StartTrafficLight:
             'green': cv2.inRange(hsv, (38, 90, 90), (90, 255, 255)),
         }
         spots = {name: self._spots(mask, x0, y0) for name, mask in masks.items()}
-        stop_spots = [(name, spot) for name in ('red', 'yellow') for spot in spots[name]]
-        if stop_spots:
-            if self._stop_anchor is None:
-                preferred = [item for item in stop_spots if item[0] == 'red'] or stop_spots
-                name, spot = max(preferred, key=lambda item: item[1][2])
-            else:
-                close = [
-                    item for item in stop_spots
-                    if abs(item[1][0] - self._stop_anchor[0]) < 22
-                    and abs(item[1][1] - self._stop_anchor[1]) < 35
-                ]
-                if close:
-                    name, spot = max(close, key=lambda item: item[1][2])
-                else:
-                    stop_spots = []
-            if stop_spots:
+        # Only the red lamp may establish the signal's position. A yellow road
+        # marking is otherwise easily mistaken for the yellow lamp.
+        if self._stop_anchor is None:
+            if spots['red']:
+                spot = max(spots['red'], key=lambda item: item[2])
                 self._stop_anchor = (spot[0], spot[1])
-                self._stop_frames += 1
-                self._green_frames = 0
-                self.color = name
-        if not stop_spots and self._stop_frames >= 2 and self._stop_anchor is not None:
-            close_green = [
-                spot for spot in spots['green']
-                if abs(spot[0] - self._stop_anchor[0]) < 22
-                and -4 <= spot[1] - self._stop_anchor[1] <= 40
-            ]
-            if close_green:
-                self._green_frames += 1
-                self.color = 'green' if self._green_frames >= 3 else 'green?'
-                if self._green_frames >= 3:
-                    self.green_latched = True
+                self._stop_frames = 1
+                self.color = 'red'
             else:
-                self._green_frames = 0
                 self.color = 'unknown'
-        elif not stop_spots:
+            return self.color
+
+        red_near = [
+            spot for spot in spots['red']
+            if abs(spot[0] - self._stop_anchor[0]) < 22
+            and abs(spot[1] - self._stop_anchor[1]) < 15
+        ]
+        if red_near and self._stop_frames < 2:
+            spot = max(red_near, key=lambda item: item[2])
+            self._stop_anchor = (spot[0], spot[1])
+            self._stop_frames += 1
+        elif self._stop_frames < 2:
+            self._stop_anchor = None
+            self._stop_frames = 0
             self.color = 'unknown'
+            return self.color
+
+        def near_signal(spot: tuple[float, float, int]) -> bool:
+            return (abs(spot[0] - self._stop_anchor[0]) < 22
+                    and -4 <= spot[1] - self._stop_anchor[1] <= 40)
+
+        # A visible green lamp takes precedence even if a yellow marking is
+        # present elsewhere in the image. Keep the red anchor fixed.
+        if any(near_signal(spot) for spot in spots['green']):
+            self._green_frames += 1
+            self.color = 'green' if self._green_frames >= 3 else 'green?'
+            if self._green_frames >= 3:
+                self.green_latched = True
+        else:
+            self._green_frames = 0
+            if red_near:
+                self.color = 'red'
+            elif any(near_signal(spot) for spot in spots['yellow']):
+                self.color = 'yellow'
+            else:
+                self.color = 'unknown'
         return self.color
