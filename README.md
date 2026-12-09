@@ -16,6 +16,16 @@
 
 ## Быстрый запуск автопилота
 
+После сборки workspace полный заезд со светофором запускается **одной командой** из корня репозитория:
+
+```bash
+./run_autorace.sh
+```
+
+Скрипт сам подключает ROS, запускает Gazebo и RViz, ждёт камеру и запускает контроллер с `camera_timeout_s:=0.6` и `wait_for_green:=true`. Светофор он не переключает. В новом мире изначально горит красный; когда контроллер запустится, в другом терминале можно выполнить `ros2 run referee_console sim_track_control light cycle`. Эта команда тоже начинает с красного, поэтому предварительно задавать `light red` не требуется. Остановить заезд и закрыть запущенные скриптом процессы можно через Ctrl+C. Для нового заезда запустите команду снова. Если симуляция уже работает, сначала остановите её.
+
+Ручной запуск и отладка отдельных компонентов описаны ниже.
+
 После [сборки workspace](#сборка-и-запуск-ros-2-lyrical--gazebo-jetty) откройте отдельные терминалы. В **каждом** выполните `source /opt/ros/lyrical/setup.bash` и `source install/setup.bash` из корня workspace.
 
 Первый терминал — симулятор:
@@ -30,7 +40,7 @@ ros2 launch robot_bringup autorace_2026.launch.py
 ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
 ```
 
-Для полного старта по светофору поставьте робота в стартовый створ, включите красный через `ros2 run referee_console sim_track_control light red`, а контроллер запустите с `wait_for_green:=true`. Когда в отладке появится `WAIT_GREEN`, в отдельном терминале выполните `ros2 run referee_console sim_track_control light cycle`. Нода тронется после зелёного. Все шаги и объяснение изображений есть в [README контроллера](robocar_controller/README.md).
+Для полного старта по светофору поставьте робота в стартовый створ и запустите контроллер с `wait_for_green:=true`. Когда в отладке появится `WAIT_GREEN`, в отдельном терминале выполните `ros2 run referee_console sim_track_control light cycle`. Цикл сам включает красный перед жёлтым и зелёным; отдельная команда `light red` не обязательна. Нода тронется после зелёного. Все шаги и объяснение изображений есть в [README контроллера](robocar_controller/README.md).
 
 ## Симулятор трассы
 
@@ -48,6 +58,7 @@ ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
 ## Сборка и запуск (ROS 2 Lyrical + Gazebo Jetty)
 
 Для версии с автопилотом используйте ветку `base` этого репозитория.
+`~/autorace_ws` ниже — пример имени workspace; можно выбрать другой каталог.
 
 ```bash
 mkdir -p ~/autorace_ws/src
@@ -58,9 +69,11 @@ source /opt/ros/lyrical/setup.bash
 rosdep install --from-paths src --ignore-src -r -i -y
 colcon build --symlink-install
 source install/setup.bash
+cd src/my_robot
+./run_autorace.sh
 ```
 
-Запуск симулятора, моста топиков, адаптера команд и RViz2:
+Если нужен только симулятор без автопилота, запустите Gazebo, мост топиков, адаптер команд и RViz2 вручную:
 
 ```bash
 ros2 launch robot_bringup autorace_2026.launch.py

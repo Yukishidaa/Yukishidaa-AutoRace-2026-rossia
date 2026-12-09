@@ -15,23 +15,23 @@
 
 ## Подготовка окружения
 
-Команды ниже показаны для рабочего каталога `/home/yuki/3_course/robocar`, который одновременно служит ROS workspace. При другой структуре каталогов перейдите в корень своего ROS workspace, где запускается `colcon build`. Нужны ROS 2 Lyrical, Gazebo Jetty, `ros_gz_bridge`, `cv_bridge`, OpenCV и `colcon`. Если симулятор из `competition` у вас уже запускался, основные зависимости установлены.
+Для полного заезда в симуляции после сборки запустите `./run_autorace.sh` из корня репозитория. Он поднимает симуляцию и контроллер; светофором управляйте отдельно. Ctrl+C останавливает заезд. Ручные команды остаются полезны для отладки.
+
+Собирать проект нужно из корня ROS workspace: каталога, где находятся `src/` (при стандартной структуре) и после сборки появится `install/`. Если репозиторий сам служит workspace, выполняйте команды из его корня. Нужны ROS 2 Lyrical, Gazebo Jetty, `ros_gz_bridge`, `cv_bridge`, OpenCV и `colcon`. Если симулятор из `competition` у вас уже запускался, основные зависимости установлены.
 
 ```bash
-cd /home/yuki/3_course/robocar
 source /opt/ros/lyrical/setup.bash
 colcon build --symlink-install
 source install/setup.bash
 ```
 
-`source /opt/ros/lyrical/setup.bash` подключает ROS, а `source install/setup.bash` — пакеты этого workspace. Эти команды действуют только в текущем терминале: повторяйте их в каждом новом окне перед `ros2 launch` или `ros2 run`. Если `ros2` отвечает `Package 'referee_console' not found`, сначала выполните обе команды `source` в **этом же** терминале.
+`source /opt/ros/lyrical/setup.bash` подключает ROS, а `source install/setup.bash` — пакеты этого workspace. Эти команды действуют только в текущем терминале: повторяйте их в каждом новом окне перед ручными `ros2 launch` или `ros2 run`. Перед `source install/setup.bash` перейдите в корень workspace. Если `ros2` отвечает `Package 'referee_console' not found`, сначала выполните обе команды `source` в **этом же** терминале. Скрипт `run_autorace.sh` находит `install/setup.bash` сам.
 
 ## Обычный проезд по трассе
 
-Откройте отдельные терминалы. В первом запустите Gazebo, мост топиков и RViz:
+Откройте отдельные терминалы и в каждом перейдите в корень ROS workspace, где находится `install/`. В первом запустите Gazebo, мост топиков и RViz:
 
 ```bash
-cd /home/yuki/3_course/robocar
 source /opt/ros/lyrical/setup.bash
 source install/setup.bash
 ros2 launch robot_bringup autorace_2026.launch.py
@@ -40,7 +40,6 @@ ros2 launch robot_bringup autorace_2026.launch.py
 Во втором терминале подключите окружение заново и запустите контроллер:
 
 ```bash
-cd /home/yuki/3_course/robocar
 source /opt/ros/lyrical/setup.bash
 source install/setup.bash
 ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
@@ -52,7 +51,7 @@ ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
 
 ## Старт по светофору
 
-Для полного прогона сначала поставьте робота на старт и убедитесь, что симуляция работает. В отдельном терминале с подключённым workspace включите красный:
+Для полного прогона сначала поставьте робота на старт и убедитесь, что симуляция работает. При ручном запуске можно заранее включить красный в отдельном терминале с подключённым workspace:
 
 ```bash
 ros2 run referee_console sim_track_control light red
@@ -69,6 +68,8 @@ ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6 wait
 ```bash
 ros2 run referee_console sim_track_control light cycle
 ```
+
+`light cycle` сам начинает с красного, затем переключает жёлтый и зелёный. Поэтому предварительная команда `light red` необязательна, если контроллер уже запущен и получает кадры. Она полезна, когда нужно держать красный до начала цикла.
 
 Робот должен оставаться неподвижным на красном и жёлтом. Нода сначала находит красный сигнал в верхней части изображения и запоминает положение светофора. Жёлтая разметка на дороге не может задать это положение. После трёх последовательных кадров с зелёным рядом с запомненным красным сигналом движение разрешается; зелёный проверяется раньше жёлтого, чтобы разметка не мешала старту. Разрешение фиксируется до остановки ноды. Поэтому для нового заезда с ожиданием сигнала перезапустите контроллер **на стартовой позиции, когда горит красный**; при перезапуске посреди трассы используйте обычный режим без `wait_for_green`.
 
