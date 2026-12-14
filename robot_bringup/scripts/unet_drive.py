@@ -10,6 +10,8 @@ import numpy as np
 import rclpy
 from rclpy.time import Time
 import torch
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Image
 
 from train_road_unet import RoadUNet
 from robocar_controller.lane_follower import LaneFollower
@@ -28,6 +30,7 @@ class UnetFollower(LaneFollower):
             raise ValueError('Unsupported checkpoint format')
         self.model.load_state_dict(checkpoint['weights'])
         self.model.eval()
+        self.mask_debug = self.create_publisher(Image, '/unet/segmentation_debug', qos_profile_sensor_data)
         torch.set_num_threads(2)
         cv2.setNumThreads(1)
         self._p['max_speed'] = min(float(self._p['max_speed']), 0.06)
@@ -52,6 +55,14 @@ class UnetFollower(LaneFollower):
                 mask = self.model(tensor).argmax(1)[0].numpy().astype(np.uint8) + 1
             h, w = image.shape[:2]
             mask = cv2.resize(mask, (w, h), interpolation=cv2.INTER_NEAREST)
+            if self.mask_debug.get_subscription_count():
+                colors = np.array([[0, 0, 0], [70, 190, 65], [255, 255, 255],
+                                   [0, 220, 245], [210, 135, 80], [190, 70, 235]], dtype=np.uint8)
+                colored = colors[mask]
+                overlay = cv2.addWeighted(image, 0.55, colored, 0.45, 0.0)
+                debug = self._bridge.cv2_to_imgmsg(overlay, encoding='bgr8')
+                debug.header = msg.header
+                self.mask_debug.publish(debug)
             top, bottom = int(h * .43), int(h * .84)
             camera = CameraGround(w,h,self._focal_px(w),float(self._p['camera_height_m']),
                                   float(self._p['camera_pitch_rad']),float(self._p['camera_forward_m']),
