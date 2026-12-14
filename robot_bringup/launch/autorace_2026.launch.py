@@ -42,10 +42,10 @@ def generate_launch_description():
         arguments=[
             '-name', 'robocar',
             '-topic', 'robot_description',
-            '-x', '-1.42',
-            '-y', '-1.74',
+            '-x', LaunchConfiguration('spawn_x'),
+            '-y', LaunchConfiguration('spawn_y'),
             '-z', '0.043',
-            '-Y', '0.0',
+            '-Y', LaunchConfiguration('spawn_yaw'),
         ],
         output='screen',
     )
@@ -80,10 +80,15 @@ def generate_launch_description():
     follow_robocar = ExecuteProcess(
         cmd=[os.path.join(pkg_bringup, 'scripts', 'follow_robocar.py')],
         output='screen',
+        condition=IfCondition(LaunchConfiguration('chase_camera')),
     )
 
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true', description='Open RViz2.'),
+        DeclareLaunchArgument('chase_camera', default_value='true'),
+        DeclareLaunchArgument('spawn_x', default_value='-1.42'),
+        DeclareLaunchArgument('spawn_y', default_value='-1.74'),
+        DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         DeclareLaunchArgument(
             'gz_args',
             default_value='-r autorace_2026.sdf',

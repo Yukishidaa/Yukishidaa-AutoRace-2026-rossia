@@ -29,6 +29,8 @@ class CmdVelAdapter(Node):
         self._pub.publish(Twist())
 
     def _on_cmd(self, msg: TwistStamped) -> None:
+        if self._stop_on_conflicting_publishers():
+            return
         v = msg.twist.linear.x
         w = msg.twist.angular.z
         if not (math.isfinite(v) and math.isfinite(w)):
@@ -45,10 +47,20 @@ class CmdVelAdapter(Node):
         self._timed_out = False
 
     def _on_timer(self) -> None:
+        if self._stop_on_conflicting_publishers():
+            return
         age_s = (self.get_clock().now() - self._last_cmd_time).nanoseconds * 1e-9
         if age_s > self._timeout_s and not self._timed_out:
             self._timed_out = True
             self._publish_zero()
+
+    def _stop_on_conflicting_publishers(self) -> bool:
+        if self.count_publishers('/cmd_vel') <= 1:
+            return False
+        self.get_logger().error('Multiple /cmd_vel publishers; holding Gazebo at zero', throttle_duration_sec=2.0)
+        self._timed_out = True
+        self._publish_zero()
+        return True
 
 
 def main(args=None) -> None:

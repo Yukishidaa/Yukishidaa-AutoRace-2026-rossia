@@ -22,11 +22,13 @@ def generate_launch_description():
             default_value='false',
             description='Hold at the start until the camera confirms green.',
         ),
+        DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel'),
         Node(
             package='robocar_controller',
             executable='lane_follower',
             name='lane_follower',
             output='screen',
+            remappings=[('/cmd_vel', LaunchConfiguration('cmd_vel_topic'))],
             parameters=[{
                 'use_sim_time': True,
                 'max_speed': 0.12,

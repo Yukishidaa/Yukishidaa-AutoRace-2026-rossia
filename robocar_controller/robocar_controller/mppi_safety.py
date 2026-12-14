@@ -1,0 +1,295 @@
+"""Mission permits and an independent laser/footprint braking guard."""
+
+import json
+import math
+import time
+from collections import deque
+
+from cv_bridge import CvBridge, CvBridgeError
+from geometry_msgs.msg import TwistStamped
+from nav_msgs.msg import OccupancyGrid, Odometry
+import numpy as np
+import rclpy
+from rclpy.clock import Clock, ClockType
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import Image, LaserScan
+from std_msgs.msg import Bool, String
+from std_srvs.srv import SetBool
+from tf2_ros import Buffer, TransformException, TransformListener
+
+from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, transform, yaw
+from .traffic_light import StartTrafficLight
+
+
+class MppiMission(Node):
+    def __init__(self):
+        super().__init__('mppi_mission')
+        self.wait_for_green = self.declare_parameter('wait_for_green', True).value
+        self.holds = {
+            'gate': self.declare_parameter('start_with_gate_hold', False).value,
+            'mandatory_stop': False,
+            'finish': False,
+        }
+        self.traffic = StartTrafficLight()
+        self.last_clock = 0
+        self.bridge = CvBridge()
+        self.allowed = self.create_publisher(Bool, '/robocar/mppi/mission_allowed', 5)
+        self.status = self.create_publisher(String, '/robocar/mppi/mission_status', 5)
+        if self.wait_for_green:
+            self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
+        for name in self.holds:
+            self.create_service(SetBool, f'~/hold_{name}', self.hold_callback(name))
+        self.create_timer(0.10, self.publish_state, clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def on_image(self, image):
+        age = (self.get_clock().now().nanoseconds - Time.from_msg(image.header.stamp).nanoseconds) * 1e-9
+        if self.traffic.green_latched or not 0 <= age < 0.40:
+            return
+        try:
+            self.traffic.update(self.bridge.imgmsg_to_cv2(image, desired_encoding='bgr8'))
+        except CvBridgeError as error:
+            self.get_logger().warning(str(error), throttle_duration_sec=2.0)
+
+    def hold_callback(self, name):
+        def set_hold(request, response):
+            self.holds[name] = request.data
+            self.publish_state()
+            response.success = True
+            response.message = f'{name} hold={request.data}'
+            return response
+        return set_hold
+
+    def publish_state(self):
+        now = self.get_clock().now().nanoseconds
+        if now < self.last_clock:
+            self.traffic = StartTrafficLight()
+        self.last_clock = now
+        reasons = [name for name, hold in self.holds.items() if hold]
+        if self.wait_for_green and not self.traffic.green_latched:
+            reasons.append(f'start_light:{self.traffic.color}')
+        if now <= 0:
+            reasons.append('clock_unavailable')
+        self.allowed.publish(Bool(data=not reasons))
+        self.status.publish(String(data=', '.join(reasons) or 'run'))
+
+
+class MppiGuard(Node):
+    def __init__(self):
+        super().__init__('mppi_guard')
+        defaults = {
+            'footprint': '', 'padding': 0.012, 'scan_timeout': 0.40, 'data_timeout': 0.40,
+            'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
+            'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
+        }
+        self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
+        footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
+        if footprint.ndim != 2 or footprint.shape[1] != 2 or len(footprint) < 3 or not np.isfinite(footprint).all():
+            raise ValueError('A finite CCW footprint polygon is required from the costmap configuration')
+        self.hull = footprint + np.sign(footprint) * self.params['padding']
+        self.tf = Buffer(node=self)
+        self.tf_listener = TransformListener(self.tf, self)
+        self.inputs = {}
+        self.scans = deque(maxlen=6)
+        self.emergency = False
+        self.last_reason = ''
+        self.last_sample = None
+        self.points = None
+        self.clock_ns = 0
+        self.clock_changed = time.monotonic()
+        self.release_after = 0
+        self.command_pub = self.create_publisher(TwistStamped, '/cmd_vel', 10)
+        self.status_pub = self.create_publisher(String, '/robocar/mppi/guard_status', 10)
+        self.create_subscription(TwistStamped, '/robocar/mppi/candidate_cmd_vel', self.on_command, 5)
+        self.create_subscription(Odometry, '/odom', self.receive('odom'), qos_profile_sensor_data)
+        self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
+        map_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(OccupancyGrid, '/robocar/mppi/corridor', self.receive('corridor'), map_qos)
+        self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
+        self.create_service(SetBool, '~/emergency_stop', self.set_emergency)
+        self.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
+
+    def receive(self, name):
+        def store(message):
+            self.inputs[name] = message, time.monotonic()
+        return store
+
+    def on_command(self, message):
+        if Time.from_msg(message.header.stamp).nanoseconds > self.release_after:
+            self.inputs['command'] = message, time.monotonic()
+
+    def on_scan(self, message):
+        sample = message, time.monotonic()
+        self.inputs['scan'] = sample
+        self.scans.append(sample)
+
+    def on_mission(self, message):
+        previous = self.inputs.get('mission')
+        if previous is None or previous[0].data != message.data:
+            self.discard_command()
+        self.inputs['mission'] = message, time.monotonic()
+        if not message.data:
+            self.publish(0.0, 0.0, 'mission_hold')
+
+    def set_emergency(self, request, response):
+        self.emergency = request.data
+        self.discard_command()
+        self.publish(0.0, 0.0, 'emergency_stop' if self.emergency else 'waiting_for_fresh_command')
+        response.success = True
+        response.message = 'Emergency stop latched' if self.emergency else 'Emergency stop cleared'
+        return response
+
+    def discard_command(self):
+        self.inputs.pop('command', None)
+        self.release_after = self.get_clock().now().nanoseconds
+
+    def fresh(self, key, now, steady, limit):
+        item = self.inputs.get(key)
+        if item is None or steady - item[1] > limit:
+            return None
+        message = item[0]
+        if hasattr(message, 'header'):
+            stamp = Time.from_msg(message.header.stamp).nanoseconds
+            if stamp <= 0 or not -0.02 <= (now - stamp) * 1e-9 <= limit:
+                return None
+        return message
+
+    def tick(self):
+        now = self.get_clock().now().nanoseconds
+        steady = time.monotonic()
+        if now < self.clock_ns:
+            self.inputs.clear()
+            self.scans.clear()
+            self.release_after = now
+            self.last_sample = self.points = None
+        if now != self.clock_ns:
+            self.clock_changed = steady
+            self.clock_ns = now
+        if now <= 0 or steady - self.clock_changed > self.params['data_timeout']:
+            self.discard_command()
+            self.publish(0.0, 0.0, 'clock_unavailable')
+            return
+        v, w, reason = self.check(now, steady)
+        self.publish(v, w, reason)
+
+    def check(self, now, steady):
+        if self.emergency:
+            return 0.0, 0.0, 'emergency_stop'
+        mission = self.fresh('mission', now, steady, self.params['data_timeout'])
+        if mission is None or not mission.data:
+            return 0.0, 0.0, 'mission_hold'
+        scan = self.fresh('scan', now, steady, self.params['scan_timeout'])
+        odom = self.fresh('odom', now, steady, self.params['data_timeout'])
+        corridor = self.fresh('corridor', now, steady, self.params['data_timeout'])
+        command = self.fresh('command', now, steady, self.params['command_timeout'])
+        if scan is None:
+            return 0.0, 0.0, 'scan_stale'
+        if odom is None or odom.header.frame_id != 'odom' or odom.child_frame_id != 'base_footprint':
+            return 0.0, 0.0, 'odom_stale'
+        if corridor is None or corridor.header.frame_id != 'odom':
+            return 0.0, 0.0, 'corridor_stale'
+        if command is None:
+            return 0.0, 0.0, 'no_fresh_command'
+        if command.header.frame_id not in ('base_footprint', 'base_link'):
+            return 0.0, 0.0, 'invalid_command_frame'
+        v, w = command.twist.linear.x, command.twist.angular.z
+        actual = odom.twist.twist.linear.x, odom.twist.twist.angular.z
+        pose = odom.pose.pose.position.x, odom.pose.pose.position.y, yaw(odom.pose.pose.orientation)
+        if not all(map(math.isfinite, (v, w, *actual, *pose))) or abs(actual[0]) > 0.42 or abs(actual[1]) > 1.30:
+            return 0.0, 0.0, 'invalid_motion'
+        v = float(np.clip(v, 0.0, self.params['max_linear']))
+        w = float(np.clip(w, -self.params['max_angular'], self.params['max_angular']))
+        if abs(v) + abs(w) < 1e-6:
+            return 0.0, 0.0, 'controller_zero'
+        sample = self.last_resolved_scan(now, steady)
+        if sample is None:
+            return 0.0, 0.0, 'scan_or_tf_unavailable'
+        scan, points = sample
+        info = corridor.info
+        if (info.width < 1 or info.height < 1 or len(corridor.data) != info.width * info.height
+                or not math.isfinite(info.resolution) or info.resolution <= 0):
+            return 0.0, 0.0, 'invalid_corridor'
+        grid = np.asarray(corridor.data, dtype=np.int8).reshape((info.height, info.width))
+        origin = np.asarray([info.origin.position.x, info.origin.position.y])
+        if not np.isfinite(origin).all():
+            return 0.0, 0.0, 'invalid_corridor'
+        points = points[np.linalg.norm(points - pose[:2], axis=1) < 1.2]
+        scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
+        delay = self.params['reaction_time'] + scan_age
+        for linear, angular in (actual, (v, w)):
+            for projected in braking_poses(pose, linear, angular, delay,
+                                           self.params['linear_brake'], self.params['angular_brake']):
+                hull = transform(self.hull, projected)
+                if not footprint_in_grid(hull, grid, origin, info.resolution):
+                    return 0.0, 0.0, 'braking_corridor'
+                if footprint_hits(points, hull):
+                    return 0.0, 0.0, 'braking_obstacle'
+        return v, w, 'run'
+
+    def last_resolved_scan(self, now, steady):
+        # A scan can arrive before its bracketing odometry transform. Keep the
+        # newest transformable sample within the same freshness limit.
+        limit = self.params['scan_timeout']
+        for scan, received in reversed(self.scans):
+            age = (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9
+            if not 0 <= age <= limit or steady - received > limit:
+                continue
+            points = self.scan_points(scan)
+            if points is not None:
+                return scan, points
+        return None
+
+    def scan_points(self, scan):
+        if self.last_sample is scan:
+            return self.points
+        lengths = np.asarray(scan.ranges, dtype=float)
+        if (len(lengths) < 2 or not math.isfinite(scan.angle_increment)
+                or abs(scan.angle_increment) * (len(lengths) - 1) < 6.0):
+            return None
+        usable = np.isfinite(lengths) & (lengths >= scan.range_min) & (lengths <= scan.range_max)
+        valid = usable | np.isposinf(lengths)
+        if np.mean(valid) < 0.90:
+            return None
+        try:
+            tf = self.tf.lookup_transform('odom', scan.header.frame_id, Time.from_msg(scan.header.stamp)).transform
+        except TransformException:
+            # In the next tick the transform for this scan may have arrived.
+            return None
+        angles = scan.angle_min + np.flatnonzero(usable) * scan.angle_increment
+        local = np.column_stack((np.cos(angles), np.sin(angles))) * lengths[usable, None]
+        self.points = transform(local, (tf.translation.x, tf.translation.y, yaw(tf.rotation)))
+        self.last_sample = scan
+        return self.points
+
+    def publish(self, v, w, reason):
+        message = TwistStamped()
+        message.header.stamp = self.get_clock().now().to_msg()
+        message.header.frame_id = 'base_footprint'
+        message.twist.linear.x = v
+        message.twist.angular.z = w
+        self.command_pub.publish(message)
+        self.status_pub.publish(String(data=reason))
+        if self.last_reason != reason:
+            self.get_logger().info(f'Guard: {reason}', throttle_duration_sec=0.5)
+            self.last_reason = reason
+
+
+def run(node_type):
+    rclpy.init()
+    node = node_type()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+def guard_main():
+    run(MppiGuard)
+
+
+def mission_main():
+    run(MppiMission)

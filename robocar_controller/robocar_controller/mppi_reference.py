@@ -1,0 +1,324 @@
+"""Publish the observed lane (or an explicit fixture) and drive FollowPath."""
+
+import array
+import json
+import math
+import time
+from collections import deque
+
+import cv2
+from cv_bridge import CvBridge, CvBridgeError
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
+import numpy as np
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import Image
+from std_msgs.msg import Bool, String
+from tf2_ros import Buffer, TransformException, TransformListener
+from action_msgs.msg import GoalStatus
+
+from .lane_geometry import CameraGround, boundary_candidates, choose_boundary, center_path
+from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, route_samples, transform, yaw
+
+
+class MppiReference(Node):
+    def __init__(self):
+        super().__init__('mppi_reference')
+        defaults = {
+            'reference_mode': 'camera', 'fixture_route': '', 'fixture_width': 0.65,
+            'follow_path_enabled': True,
+            'image_timeout': 0.40, 'cache_timeout': 1.4, 'cache_distance': 0.16,
+            'cache_remaining': 0.18, 'lane_width': 0.65, 'grid_resolution': 0.02,
+            'camera_height': 0.103, 'camera_pitch': 0.20, 'camera_hfov': math.radians(115),
+            'camera_forward': 0.065, 'camera_lateral': -0.00567,
+        }
+        self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
+        self.mode = self.params['reference_mode']
+        if self.mode not in ('camera', 'fixture'):
+            raise ValueError('reference_mode must be camera or fixture')
+        self.fixture = None
+        if self.mode == 'fixture':
+            points = json.loads(self.params['fixture_route'])
+            if self.params['fixture_width'] <= 0.25:
+                raise ValueError('fixture_width must exceed the robot width')
+            self.fixture = route_samples(points)
+            self.fixture_polygon = corridor_polygon(self.fixture, self.params['fixture_width'] / 2, end_extension=0.25)
+        self.bridge = CvBridge()
+        self.tf = Buffer(node=self)
+        self.listener = TransformListener(self.tf, self)
+        self.boundaries = (None, None)
+        self.pending_images = deque(maxlen=5)
+        self.corridor = None
+        self.odom = None
+        self.mission_allowed = False
+        self.mission_time = -math.inf
+        self.finished = False
+        self.goal = None
+        self.pending_goal = False
+        self.cancel_sent = False
+        self.last_sent = -math.inf
+        self.goal_shape = None
+        self.last_time_ns = 0
+        self.last_status = ''
+        self.last_grid_pose = None
+        self.grid = None
+        self.grid_origin = None
+        self.subscribe_image = None
+        if self.mode == 'camera':
+            self.subscribe_image = self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
+        self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
+        self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
+        self.path_pub = self.create_publisher(Path, '/robocar/mppi/reference_path', 5)
+        map_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.map_pub = self.create_publisher(OccupancyGrid, '/robocar/mppi/corridor', map_qos)
+        self.mask_pub = self.create_publisher(OccupancyGrid, '/robocar/mppi/costmap_mask', map_qos)
+        self.status_pub = self.create_publisher(String, '/robocar/mppi/reference_status', 5)
+        self.action = None
+        if self.params['follow_path_enabled']:
+            from nav2_msgs.action import FollowPath
+            self.action_type = FollowPath
+            self.action = ActionClient(self, FollowPath, '/follow_path')
+        self.create_timer(0.10, self.tick)
+
+    def on_image(self, message):
+        self.pending_images.append((message, time.monotonic()))
+
+    def on_odom(self, message):
+        if message.header.frame_id == 'odom' and message.child_frame_id == 'base_footprint':
+            pose = message.pose.pose
+            self.odom = (pose.position.x, pose.position.y, yaw(pose.orientation)), message.header.stamp
+
+    def on_mission(self, message):
+        self.mission_allowed = message.data
+        self.mission_time = time.monotonic()
+
+    def process_image(self, now_ns, steady):
+        for index in reversed(range(len(self.pending_images))):
+            message, received = self.pending_images[index]
+            stamp = Time.from_msg(message.header.stamp)
+            if steady - received > self.params['image_timeout']:
+                continue
+            if not 0 <= (now_ns - stamp.nanoseconds) * 1e-9 <= self.params['image_timeout']:
+                continue
+            try:
+                tf = self.tf.lookup_transform('odom', 'base_footprint', stamp).transform
+            except TransformException:
+                continue  # The odometry sample after this image may still be in flight.
+            for _ in range(index + 1):
+                self.pending_images.popleft()
+            pose = tf.translation.x, tf.translation.y, yaw(tf.rotation)
+            if not np.isfinite(pose).all():
+                return
+            self.update_camera_corridor(message, pose, stamp.nanoseconds, received)
+            return
+
+    def update_camera_corridor(self, message, pose, stamp_ns, received):
+        try:
+            image = self.bridge.imgmsg_to_cv2(message, desired_encoding='bgr8')
+            result = self.camera_corridor(image)
+        except (CvBridgeError, cv2.error, ValueError) as error:
+            self.get_logger().warning(f'Invalid lane image: {error}', throttle_duration_sec=2.0)
+            return
+        if result is not None:
+            route, polygon = result
+            self.corridor = Corridor(transform(route, pose), transform(polygon, pose), pose, stamp_ns, received)
+
+    def camera_corridor(self, image):
+        height, width = image.shape[:2]
+        roi_top = int(0.43 * height)
+        hsv = cv2.cvtColor(image[roi_top:int(0.84 * height)], cv2.COLOR_BGR2HSV)
+        camera = CameraGround(
+            width, height, (width / 2) / math.tan(self.params['camera_hfov'] / 2),
+            self.params['camera_height'], self.params['camera_pitch'],
+            self.params['camera_forward'], self.params['camera_lateral'],
+        )
+        masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
+                 cv2.inRange(hsv, (0, 0, 170), (180, 70, 255))]
+        choices = [choose_boundary(boundary_candidates(mask, roi_top, camera), side,
+                                   self.params['lane_width'], previous)
+                   for mask, side, previous in zip(masks, (1, -1), self.boundaries)]
+        left, right = choices
+        self.boundaries = tuple(choices)
+        if left is None or right is None:
+            return None
+        near, far = max(left.near, right.near), min(left.far, right.far)
+        if near > 0.27 or far - near < 0.18 or far < 0.32:
+            return None
+        sample = np.linspace(near, far, 8)
+        widths = np.polyval(left.coefficients, sample) - np.polyval(right.coefficients, sample)
+        if not np.all((widths >= 0.30) & (widths <= 0.95)):
+            return None
+        center = np.asarray(center_path(left, right, self.params['lane_width']))
+        if len(center) < 4:
+            return None
+        # Behind the visible ROI extend the near tangent just enough for the rear
+        # footprint. Never extrapolate forward past the actually observed edges.
+        end = center[-1, 0]
+        x = np.arange(-0.34, end + 0.001, 0.025)
+        left_y, right_y = [np.where(x >= near, np.polyval(bound.coefficients, x),
+                                   bound.lateral(near) + np.clip(bound.slope(near), -0.75, 0.75) * (x - near))
+                           for bound in (left, right)]
+        if np.min(left_y - right_y) < 0.30:
+            return None
+        polygon = np.vstack((np.column_stack((x, left_y)), np.column_stack((x, right_y))[::-1]))
+        rear = np.column_stack((x[x < near], (left_y[x < near] + right_y[x < near]) / 2))
+        # Leave observed road beyond the action goal for the front of the body
+        # and the last part of the braking envelope.
+        route = np.vstack((rear, center[center[:, 0] <= x[-1] - 0.15]))
+        if route[-1, 0] < 0.17:
+            return None
+        return route, polygon
+
+    def tick(self):
+        now = self.get_clock().now()
+        steady = time.monotonic()
+        if now.nanoseconds <= 0 or now.nanoseconds < self.last_time_ns:
+            self.corridor = self.odom = None
+            self.pending_images.clear()
+            self.boundaries = (None, None)
+            self.finished = False
+            self.mission_allowed = False
+            self.cancel_goal()
+        self.last_time_ns = now.nanoseconds
+        if self.odom is None or not 0 <= (now.nanoseconds - Time.from_msg(self.odom[1]).nanoseconds) * 1e-9 <= 0.30:
+            self.cancel_goal()
+            self.publish_status('odom_unavailable')
+            return
+        pose, _ = self.odom
+        if not np.isfinite(pose).all():
+            self.cancel_goal()
+            return
+        if self.mode == 'camera':
+            if self.corridor is not None and (now.nanoseconds - self.corridor.stamp_ns) * 1e-9 > self.params['cache_timeout']:
+                self.boundaries = (None, None)
+            self.process_image(now.nanoseconds, steady)
+            current = self.corridor
+            if current is not None and current.usable(
+                pose, now.nanoseconds, steady, self.params['cache_timeout'],
+                self.params['cache_distance'], self.params['cache_remaining'],
+            ):
+                route, polygon = current.route, current.polygon
+                state = 'camera' if (now.nanoseconds - current.stamp_ns) * 1e-9 < 0.25 else 'cached_camera'
+            else:
+                route = polygon = None
+                state = 'lane_lost'
+        else:
+            route, polygon, state = self.fixture, self.fixture_polygon, 'fixture'
+        self.publish_status(state)
+        self.publish_map(polygon, pose, now.to_msg())
+        path = self.make_path(route, now.to_msg())
+        self.path_pub.publish(path)
+        if self.action is None:
+            return
+        allowed = self.mission_allowed and steady - self.mission_time < 0.5
+        if route is None or not allowed or self.finished:
+            self.cancel_goal()
+            return
+        self.follow(path, route, steady)
+
+    def make_path(self, route, stamp):
+        path = Path()
+        path.header.frame_id = 'odom'
+        path.header.stamp = stamp
+        if route is not None:
+            tangents = np.gradient(route, axis=0)
+            for point, tangent in zip(route, tangents):
+                pose = PoseStamped()
+                pose.header = path.header
+                pose.pose.position.x, pose.pose.position.y = (float(value) for value in point)
+                heading = math.atan2(tangent[1], tangent[0])
+                pose.pose.orientation.z = math.sin(heading / 2)
+                pose.pose.orientation.w = math.cos(heading / 2)
+                path.poses.append(pose)
+        return path
+
+    def publish_map(self, polygon, pose, stamp):
+        resolution = self.params['grid_resolution']
+        cells = math.ceil(3.0 / resolution)
+        origin = self.grid_origin
+        center = np.asarray(pose[:2])
+        if origin is None or np.max(np.abs(center - (origin + cells * resolution / 2))) > 0.35:
+            origin = np.rint(center / resolution) * resolution - cells * resolution / 2
+        changed = False
+        if self.grid is None or self.last_grid_pose is not polygon or np.any(origin != self.grid_origin):
+            grid = array.array('b', corridor_grid(polygon, origin, resolution, cells).tobytes())
+            changed = grid != self.grid or self.grid_origin is None or np.any(origin != self.grid_origin)
+            self.grid = grid
+            self.grid_origin = origin
+            self.last_grid_pose = polygon
+        message = OccupancyGrid()
+        message.header.frame_id = 'odom'
+        message.header.stamp = stamp
+        message.info.resolution = resolution
+        message.info.width = message.info.height = cells
+        message.info.origin.position.x, message.info.origin.position.y = (float(value) for value in origin)
+        message.info.origin.orientation.w = 1.0
+        message.data = self.grid
+        self.map_pub.publish(message)
+        if changed:
+            self.mask_pub.publish(message)
+
+    def publish_status(self, state):
+        self.status_pub.publish(String(data=state))
+        if state != self.last_status:
+            self.get_logger().info(f'Reference: {state}')
+            self.last_status = state
+
+    def follow(self, path, route, now):
+        if self.pending_goal or self.cancel_sent or now - self.last_sent < 0.55 or not self.action.server_is_ready():
+            return
+        shape = route[[len(route) // 2, -1]]
+        if self.goal is not None and self.goal_shape is not None and np.max(np.linalg.norm(shape - self.goal_shape, axis=1)) < 0.06:
+            return
+        goal = self.action_type.Goal()
+        goal.path = path
+        goal.controller_id = 'MPPI'
+        goal.goal_checker_id = 'goal_checker'
+        goal.progress_checker_id = 'progress_checker'
+        goal.path_handler_id = 'path_handler'
+        self.pending_goal = True
+        self.last_sent = now
+        self.action.send_goal_async(goal).add_done_callback(lambda future: self.on_goal(future, shape))
+
+    def on_goal(self, future, shape):
+        self.pending_goal = False
+        handle = future.result()
+        if handle.accepted:
+            self.goal = handle
+            self.goal_shape = shape
+            handle.get_result_async().add_done_callback(lambda result: self.on_result(handle, result))
+        else:
+            self.get_logger().warning('FollowPath goal rejected', throttle_duration_sec=2.0)
+
+    def on_result(self, handle, future):
+        if handle is not self.goal:
+            return
+        outcome = future.result()
+        self.goal = None
+        self.cancel_sent = False
+        if outcome.status == GoalStatus.STATUS_SUCCEEDED:
+            self.finished = self.mode == 'fixture'
+        elif outcome.result.error_code:
+            self.get_logger().warning(f'FollowPath {outcome.result.error_code}: {outcome.result.error_msg}',
+                                      throttle_duration_sec=2.0)
+
+    def cancel_goal(self):
+        if self.goal is not None and not self.cancel_sent:
+            self.cancel_sent = True
+            self.goal.cancel_goal_async()
+
+
+def main():
+    rclpy.init()
+    node = MppiReference()
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()

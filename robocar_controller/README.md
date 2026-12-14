@@ -1,5 +1,56 @@
 # Базовый автопилот AutoRace 2026
 
+## Выбор Pure Pursuit или Nav2 MPPI
+
+Для MPPI нужны пакеты из одной актуальной сборки ROS 2 Lyrical. При ошибке загрузки символов типов сообщений обновите соответствующие пакеты ROS 2 вместе с Nav2 или используйте согласованный чистый underlay. Pure Pursuit запускается без дополнительных пакетов.
+
+```bash
+sudo apt update
+sudo apt install ros-lyrical-nav2-controller ros-lyrical-nav2-mppi-controller ros-lyrical-nav2-lifecycle-manager
+source /opt/ros/lyrical/setup.bash
+colcon build --symlink-install
+source install/local_setup.bash
+```
+
+Из собранного workspace поднимите симулятор в первом терминале. Во втором после такого же `source` выберите **один** контроллер:
+
+```bash
+# Первый терминал
+ros2 launch robot_bringup autorace_2026.launch.py
+
+# Второй терминал, один из вариантов
+ros2 launch robocar_controller robocar_navigation.launch.py controller:=pure_pursuit
+ros2 launch robocar_controller robocar_navigation.launch.py controller:=mppi reference_mode:=camera
+```
+
+`./run_autorace.sh` по-прежнему запускает исходный Pure Pursuit. В `robocar_navigation.launch.py` оба контроллера используют общий тракт защиты и миссий. При `wait_for_green:=true` запустите обычный цикл `ros2 run referee_console sim_track_control light cycle`. Запрет движения от миссий имеет приоритет, а ручной E-stop защёлкивается до явного сброса. Для передачи событий от судейской логики предусмотрены независимые запреты `hold_gate`, `hold_mandatory_stop` и `hold_finish`. Включайте их при наступлении соответствующей миссии и снимайте после разрешающего события. Геометрия стоп-линии, распознавание стрелы и обязательных зон автоматически пока не определяются. `start_with_gate_hold:=true` удерживает робот на старте до первого явного разрешения по шлагбауму.
+
+```bash
+# Ручная аварийная остановка и явный сброс
+ros2 service call /mppi_guard/emergency_stop std_srvs/srv/SetBool '{data: true}'
+ros2 service call /mppi_guard/emergency_stop std_srvs/srv/SetBool '{data: false}'
+
+# Пример запрета от миссии и его снятия после подтверждения открытия
+ros2 service call /mppi_mission/hold_gate std_srvs/srv/SetBool '{data: true}'
+ros2 run referee_console sim_track_control gate open
+ros2 service call /mppi_mission/hold_gate std_srvs/srv/SetBool '{data: false}'
+
+# Диагностика ограничений и частоты MPPI до проверки защиты
+ros2 topic echo /robocar/mppi/guard_status
+ros2 topic echo /robocar/mppi/reference_status
+ros2 topic hz /robocar/mppi/candidate_cmd_vel
+```
+
+Для семи изолированных заездов требуется доступ к локальным ROS 2 DDS и Gazebo Transport, а также Python-пакеты `psutil` и Gazebo Python bindings. Запустите из корня репозитория в терминале с подключёнными ROS и workspace. Выберите свободные `ROS_DOMAIN_ID` и `GZ_PARTITION`. Данные каждого сценария и `results.json` сохраняются в новом каталоге.
+
+```bash
+export ROS_DOMAIN_ID=85 GZ_PARTITION=robocar_mppi_trials
+export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+python3 robot_bringup/scripts/run_mppi_trials.py --output "/tmp/mppi-trials-$(date +%Y%m%d-%H%M%S)"
+```
+
+Скрипт строит тестовые сцены на доске AutoRace, подаёт известную геометрию в `reference_mode:=fixture` и берёт измерительную позу из Gazebo Transport. Камерный режим `reference_mode:=camera` использует только границы из кадра для генерации пути. Профиль MPPI по умолчанию задаёт 10 Гц, шаг 0.1 с, 48 шагов и 720 траекторий на итерацию. Сравнение обоих режимов и ограничения измерений описаны в [EXPERIMENTS.md](../EXPERIMENTS.md).
+
 Пакет `robocar_controller` добавляет к симулятору из ветки `competition` автономное движение по разметке, объезд трёх блоков стройки, старт по светофору и защитные остановки. Это рабочая базовая версия: в симуляции робот дождался зелёного, проехал неровности и зигзаг, объехал три блока без столкновений и дошёл до шлагбаума. Парковка, остановка в зоне торможения, управление шлагбаумом и финиш пока не реализованы.
 
 ## Что входит в пакет
