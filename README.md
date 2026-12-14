@@ -1,5 +1,52 @@
 # AutoRace 2026 · Базовый автопилот
 
+## Запуск экспериментального U-Net MVP для команды
+
+Эта инструкция относится к ветке `codex/neural-navigation` и запуску **в Gazebo на Linux**, а не на Orange Pi. Модель сегментирует разметку, а существующий контроллер использует её для движения. Это прототип: качество границ на поворотах и безопасность полного заезда ещё требуют проверки. Не запускайте одновременно другой контроллер движения.
+
+На компьютере должны быть заранее установлены ROS 2 Lyrical, совместимый Gazebo Jetty с ROS-интеграцией, RViz, `rosdep`, `colcon`, Python и `python3-venv`. Нужны графический рабочий стол и доступ к GitHub; при закрытом репозитории сначала настройте доступ команды. Официальные инструкции: [ROS 2 Lyrical](https://docs.ros.org/en/lyrical/Installation.html), [интеграция ROS и Gazebo](https://gazebosim.org/docs/jetty/ros_installation/). Инициализируйте `rosdep`, если это ещё не сделано в системе.
+
+Клонируйте репозиторий **непосредственно в корень отдельного workspace**: `run_unet.sh` ожидает `install/` рядом со скриптом. Веса v2 находятся в репозитории, отдельное обучение не требуется.
+
+```bash
+git clone --branch codex/neural-navigation https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git autorace-neural
+cd autorace-neural
+source /opt/ros/lyrical/setup.bash
+rosdep update
+rosdep install --from-paths robot_description robot_bringup referee_console robocar_controller --ignore-src -r -y
+colcon build --symlink-install
+source install/setup.bash
+```
+
+Создайте окружение модели, используя системный Python той же версии, что и у установленного ROS. Доступ к системным пакетам нужен для `rclpy`, OpenCV и остальных зависимостей ROS. Ниже установлена CPU-версия PyTorch; скачивание требует интернета и свободного места.
+
+```bash
+mkdir -p recordings
+python3 -m venv --system-site-packages recordings/.unet-env
+recordings/.unet-env/bin/python -m pip install 'torch==2.9.1' --index-url https://download.pytorch.org/whl/cpu
+recordings/.unet-env/bin/python -c 'import torch, cv2, numpy, rclpy; print("torch:", torch.__version__)'
+```
+
+Если `venv` или `pip` отсутствуют, установите соответствующие системные пакеты Python и повторите шаг. Если импорт `rclpy` не работает, проверьте, что в этом терминале подключены ROS и `install/setup.bash` и что версия Python совпадает с версией ROS. Набор команд описывает текущую конфигурацию проекта; на чистом компьютере он пока отдельно не проверялся.
+
+Из корня репозитория запустите симуляцию и контроллер:
+
+```bash
+./run_unet.sh
+```
+
+В другом терминале из того же каталога запустите управление трассой:
+
+```bash
+./control_track.sh
+```
+
+Подтвердите запуск цикла светофора клавишей Enter. Движение начинается после зелёного сигнала. Скрипт управления также предложит открыть шлагбаум; это не подтверждает автоматическое прохождение всех элементов трассы. Остановить запуск можно через Ctrl+C в первом терминале. Перед повторным запуском закройте предыдущую симуляцию.
+
+Скрипт предпочитает локальные веса `recordings/road-unet-v2-yellow/road_unet.pt`, если они существуют; иначе использует сохранённый в Git `mvp/road_unet_v2.pt`. Записи заездов, датасеты и виртуальное окружение в репозиторий не входят. Состояние MVP и дальнейшие задачи описаны в [mvp/FUTURE_WORK.md](mvp/FUTURE_WORK.md).
+
+---
+
 Ветка `base` содержит автономный контроллер поверх симулятора AutoRace 2026. В нашем прогоне робот дождался зелёного сигнала, проехал неровности и зигзаг, объехал три блока стройки и дошёл до шлагбаума. Это сохранённая базовая версия для дальнейшей работы; исходная ветка `competition` не менялась.
 
 **[Подробный README контроллера: устройство, параметры, отладка и ограничения](robocar_controller/README.md).**
