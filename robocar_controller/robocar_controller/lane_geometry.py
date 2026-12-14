@@ -107,13 +107,26 @@ def choose_boundary(
         lateral = candidate.lateral(forward)
         if not -1.1 <= lateral <= 1.1:
             continue
-        if previous is not None and previous.near - 0.08 <= forward <= previous.far + 0.08:
-            jump = abs(lateral - previous.lateral(forward))
-            if jump > 0.24:
-                continue
-            score = jump
-        else:
-            score = abs(lateral - side * lane_width / 2.0)
+        score = abs(lateral - side * lane_width / 2.0)
+        if previous is not None:
+            near = max(candidate.near, previous.near)
+            far = min(candidate.far, previous.far)
+            if far - near >= 0.08:
+                # Compare both curves on the visible overlap. A stripe or an
+                # arrow can agree with the old edge at one point by chance.
+                samples = np.linspace(near, far, 5)
+                offsets = np.abs(
+                    np.polyval(candidate.coefficients, samples)
+                    - np.polyval(previous.coefficients, samples)
+                )
+                if float(np.median(offsets)) > 0.24:
+                    continue
+                score = float(np.mean(offsets))
+            elif previous.near - 0.08 <= forward <= previous.far + 0.08:
+                jump = abs(lateral - previous.lateral(forward))
+                if jump > 0.24:
+                    continue
+                score = jump
         score += 0.03 * candidate.residual - 0.0004 * candidate.rows
         ranked.append((score, candidate))
     return min(ranked, key=lambda item: item[0])[1] if ranked else None

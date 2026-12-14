@@ -6,9 +6,12 @@ cd "$repo_dir"
 source /opt/ros/lyrical/setup.bash
 source "$repo_dir/install/setup.bash"
 model="$repo_dir/recordings/road-unet-v2-yellow/road_unet.pt"
+if [[ ! -f "$model" ]]; then
+    model="$repo_dir/mvp/road_unet_v2.pt"
+fi
 python="$repo_dir/recordings/.unet-env/bin/python"
 if [[ ! -x "$python" || ! -f "$model" ]]; then
-    echo 'U-Net environment or checkpoint is missing from recordings/.' >&2
+    echo 'U-Net environment or checkpoint is missing (see mvp/FUTURE_WORK.md).' >&2
     exit 1
 fi
 sim=''; guard=''; drive=''

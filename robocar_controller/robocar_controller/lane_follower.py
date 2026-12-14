@@ -50,6 +50,7 @@ class LaneFollower(Node):
         self.declare_parameter('yellow_hue_min', 15)
         self.declare_parameter('yellow_hue_max', 40)
         self.declare_parameter('yellow_sat_min', 70)
+        self.declare_parameter('yellow_value_min', 130)
         self.declare_parameter('white_value_min', 170)
         self.declare_parameter('white_sat_max', 70)
 
@@ -64,7 +65,7 @@ class LaneFollower(Node):
             'obstacle_distance_m', 'obstacle_half_angle_rad', 'lane_width_m',
             'camera_height_m', 'camera_pitch_rad', 'camera_hfov_rad',
             'camera_forward_m', 'camera_lateral_m',
-            'yellow_hue_min', 'yellow_hue_max', 'yellow_sat_min',
+            'yellow_hue_min', 'yellow_hue_max', 'yellow_sat_min', 'yellow_value_min',
             'white_value_min', 'white_sat_max',
         )}
         self._bridge = CvBridge()
@@ -126,7 +127,10 @@ class LaneFollower(Node):
             )
             yellow = cv2.inRange(
                 hsv,
-                np.array([self._p['yellow_hue_min'], self._p['yellow_sat_min'], 40]),
+                np.array([
+                    self._p['yellow_hue_min'], self._p['yellow_sat_min'],
+                    self._p['yellow_value_min'],
+                ]),
                 np.array([self._p['yellow_hue_max'], 255, 255]),
             )
             white = cv2.inRange(
