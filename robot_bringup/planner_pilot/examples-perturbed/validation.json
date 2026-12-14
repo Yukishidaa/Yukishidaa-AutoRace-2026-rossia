@@ -1,0 +1,10 @@
+{
+  "counts": {
+    "scenes": 240,
+    "checked": 166,
+    "no_candidate": 74
+  },
+  "failures": [],
+  "step_m": 0.005,
+  "note": "Independent separating-axis rectangle collision check on selected path only. Road check uses same analytic road approximation. No continuous guarantee, dynamics or real-world validation."
+}

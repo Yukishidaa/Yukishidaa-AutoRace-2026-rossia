@@ -29,9 +29,16 @@ def simulated_lidar(obstacles):
     direction[np.abs(direction) < 1e-12] = 1e-12
     origin = np.array([-.13, 0.])
     distance = np.full(360, np.inf)
-    for x, y, length, width in obstacles:
-        low = np.array([x-length/2, y-width/2]); high = np.array([x+length/2, y+width/2])
-        t1 = (low-origin)/direction; t2 = (high-origin)/direction
+    for obstacle in obstacles:
+        x, y, length, width = obstacle[:4]
+        yaw = obstacle[4] if len(obstacle) > 4 else 0.
+        c, s = math.cos(yaw), math.sin(yaw)
+        rotation = np.array([[c, -s], [s, c]])
+        local_origin = (origin - [x, y]) @ rotation
+        local_direction = direction @ rotation
+        local_direction[np.abs(local_direction) < 1e-12] = 1e-12
+        low = np.array([-length/2, -width/2]); high = np.array([length/2, width/2])
+        t1 = (low-local_origin)/local_direction; t2 = (high-local_origin)/local_direction
         enter = np.max(np.minimum(t1,t2),axis=1); leave = np.min(np.maximum(t1,t2),axis=1)
         hit = (leave >= np.maximum(enter, 0)) & (enter >= .05) & (enter <= 3.)
         distance = np.minimum(distance, np.where(hit, enter, np.inf))
@@ -50,6 +57,7 @@ def evaluate(curve, width, obstacles, offset, wave=0.):
     curvature = np.gradient(dy, x) / (1 + dy*dy)**1.5
     if np.max(np.abs(curvature)) > 5.0:
         return {'offset': offset, 'wave': wave, 'valid': False, 'reason': 'curvature'}
+    previous_hull = None
     for px, py, slope in zip(x, y, dy):
         a = math.atan(slope); c, s = math.cos(a), math.sin(a)
         hull = FOOTPRINT @ np.array([[c, s], [-s, c]]) + [px, py]
@@ -58,10 +66,29 @@ def evaluate(curve, width, obstacles, offset, wave=0.):
         allowance = width/2 * np.sqrt(1 + (2*curve*hull[:, 0])**2)
         if np.any(residual > allowance - .015):
             return {'offset': offset, 'wave': wave, 'valid': False, 'reason': 'road_boundary'}
+        # Swept convex hull between consecutive poses; conservative for this short step.
+        swept = cv2.convexHull(np.vstack((previous_hull, hull)).astype(np.float32)).reshape(-1, 2) if previous_hull is not None else hull.astype(np.float32)
         for obs in obstacles:
-            if cv2.intersectConvexConvex(hull.astype(np.float32), obs.astype(np.float32))[0] > 1e-8:
+            if cv2.intersectConvexConvex(swept, obs.astype(np.float32))[0] > 1e-8:
                 return {'offset': offset, 'wave': wave, 'valid': False, 'reason': 'collision'}
+        previous_hull = hull
     return {'offset': offset, 'wave': wave, 'valid': True, 'reason': None}
+
+
+def reference_profile(curve, candidate):
+    """Hypothetical speed profile; it does not certify tracking or braking capability."""
+    x = np.linspace(0, HORIZON, 91)
+    y = curve*x*x + (candidate['offset'] + candidate['wave']*np.cos(np.pi*x/HORIZON))*np.sin(np.pi*x/HORIZON)**2
+    dy = np.gradient(y, x)
+    curvature = np.gradient(dy, x)/(1+dy*dy)**1.5
+    distance = np.hypot(np.diff(x), np.diff(y))
+    speed = np.minimum(.06, .8/np.maximum(np.abs(curvature), 1e-6))
+    speed[0] = 0.; speed[-1] = 0.
+    for i, d in enumerate(distance, 1): speed[i] = min(speed[i], math.sqrt(speed[i-1]**2+2*.15*d))
+    for i in range(len(speed)-2, -1, -1): speed[i] = min(speed[i], math.sqrt(speed[i+1]**2+2*.20*distance[i]))
+    return {'x_m': x.tolist(), 'y_m': y.tolist(), 'yaw_rad': np.arctan(dy).tolist(),
+            'speed_mps': speed.tolist(), 'assumptions': {'max_speed_mps': .06, 'max_yaw_rate_radps': .8,
+            'accel_mps2': .15, 'brake_mps2': .20, 'start_end_speed_mps': 0.}}
 
 
 def scene(rng, index, split):
@@ -70,17 +97,23 @@ def scene(rng, index, split):
     width = float(rng.uniform(.62, .70))
     x = float(rng.uniform(.50, .64)); base = curve*x*x
     y = float(rng.uniform(.10, .15)); obs = []
+    # Test uses an offset/dimension range outside the training domain.
+    size = ((.105, .135, .15, .19) if split != 'test' else (.14, .16, .195, .21))
+    length = float(rng.uniform(*size[:2])); obstacle_width = float(rng.uniform(*size[2:])); yaw = float(rng.uniform(-.18, .18))
     if category in ('left', 'right', 'turn'):
         side = -1 if category == 'right' else 1
-        obs.append((x, base + side*y, .12, .17))
+        obs.append((x, base + side*y, length, obstacle_width, yaw))
     elif category in ('multiple', 'multiple_spaced'):
-        x2 = .96 if category == 'multiple' else 1.30
-        obs = [(x, base+.13, .12, .17), (x2, curve*x2**2-.13, .12, .17)]
+        x2 = float(rng.uniform(.90, 1.02)) if category == 'multiple' else float(rng.uniform(1.23, 1.38))
+        shift = float(rng.uniform(.105, .15)); side = int(rng.choice([-1, 1]))
+        obs = [(x, base+side*shift, length, obstacle_width, yaw),
+               (x2, curve*x2**2-side*shift, length, obstacle_width, -yaw)]
     elif category == 'narrow':
-        obs = [(x, base+.26, .18, .10), (x, base-.26, .18, .10)]
+        obs = [(x, base+.26, .18, .10, 0.), (x, base-.26, .18, .10, 0.)]
     elif category == 'blocked':
-        obs = [(x, base, .12, .85)]
-    obstacles = [box(*o) for o in obs]
+        obs = [(x, base, .12, .85, 0.)]
+    # A 1.5 cm envelope is a pilot hypothesis, not a validated safety margin.
+    obstacles = [box(o[0], o[1], o[2]+.03, o[3]+.03, o[4]) for o in obs]
     candidates = [evaluate(curve, width, obstacles, float(offset), float(wave))
                   for offset in np.linspace(-.20, .20, 9) for wave in (-.30, -.15, 0., .15, .30)]
     valid = [i for i, c in enumerate(candidates) if c['valid']]
@@ -88,8 +121,9 @@ def scene(rng, index, split):
     best = min(valid, key=lambda i: abs(candidates[i]['offset']) + abs(candidates[i]['wave'])) if valid else None
     return {'id': f'{split}-{index:04d}', 'split': split, 'category': category,
             'road': {'curvature_coefficient': curve, 'width_m': width},
-            'obstacles_xy_length_width_m': obs, 'simulated_lidar': simulated_lidar(obs), 'candidates': candidates,
-            'selected_candidate': best, 'stop': best is None}
+            'obstacles_xy_length_width_yaw': obs, 'simulated_lidar': simulated_lidar(obs), 'candidates': candidates,
+            'selected_candidate': best, 'selected_profile': reference_profile(curve, candidates[best]) if best is not None else None,
+            'stop': best is None}
 
 
 def draw(item, filename):
@@ -100,7 +134,7 @@ def draw(item, filename):
     for sign in (-1, 1):
         p = np.array([pix(a, curve*a*a + sign*half*math.sqrt(1+(2*curve*a)**2)) for a in x], np.int32)
         cv2.polylines(im, [p], False, (40, 40, 40), 2)
-    for o in item['obstacles_xy_length_width_m']:
+    for o in item['obstacles_xy_length_width_yaw']:
         cv2.fillConvexPoly(im, np.array([pix(*p) for p in box(*o)], np.int32), (40, 40, 220))
     for c in item['candidates']:
         xx = np.linspace(0, HORIZON, 91); yy = curve*xx**2 + (c['offset']+c['wave']*np.cos(np.pi*xx/HORIZON))*np.sin(np.pi*xx/HORIZON)**2
@@ -133,7 +167,7 @@ def main():
                  'stop': sum(i['category']==c and i['stop'] for i in items)} for c in CATEGORIES}
     manifest = {'seed': a.seed, 'count': len(items), 'splits': dict(Counter(i['split'] for i in items)),
                 'categories': stats, 'footprint_m': FOOTPRINT.tolist(), 'sampling_m': .02,
-                'warning': 'Synthetic geometric candidate screening only; not a validated teacher or driving safety check. Lidar is ideal obstacle-only; no stopping-distance model.'}
+                'warning': 'Synthetic screening only, not a validated teacher or safety check. Lidar is ideal; speed/braking assumptions and discrete swept collision are unvalidated.'}
     (a.output/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     print(json.dumps(manifest, indent=2))
 

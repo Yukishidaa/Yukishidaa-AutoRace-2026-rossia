@@ -1,0 +1,63 @@
+{
+  "seed": 47,
+  "count": 240,
+  "splits": {
+    "train": 168,
+    "validation": 36,
+    "test": 36
+  },
+  "categories": {
+    "clear": {
+      "count": 31,
+      "stop": 0
+    },
+    "left": {
+      "count": 31,
+      "stop": 0
+    },
+    "right": {
+      "count": 31,
+      "stop": 0
+    },
+    "multiple": {
+      "count": 31,
+      "stop": 31
+    },
+    "multiple_spaced": {
+      "count": 29,
+      "stop": 14
+    },
+    "turn": {
+      "count": 29,
+      "stop": 0
+    },
+    "narrow": {
+      "count": 29,
+      "stop": 0
+    },
+    "blocked": {
+      "count": 29,
+      "stop": 29
+    }
+  },
+  "footprint_m": [
+    [
+      -0.213,
+      -0.108
+    ],
+    [
+      0.066,
+      -0.108
+    ],
+    [
+      0.066,
+      0.108
+    ],
+    [
+      -0.213,
+      0.108
+    ]
+  ],
+  "sampling_m": 0.02,
+  "warning": "Synthetic screening only, not a validated teacher or safety check. Lidar is ideal; speed/braking assumptions and discrete swept collision are unvalidated."
+}
