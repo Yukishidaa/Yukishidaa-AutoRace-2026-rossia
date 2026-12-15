@@ -358,6 +358,28 @@ class LaneFollower(Node):
             [point[1] for point in self._path],
         ))
 
+    def _block_avoidance_offset(self, forward: float, lateral: float) -> float:
+        offset = self._pass_offset_m
+        if offset is None:
+            if not 0.0 <= forward < 0.80:
+                return 0.0
+            lane_at_block = self._lane_lateral_at(forward)
+            # A lidar return is a surface point. Allow a small band beyond the
+            # nominal marking before discarding a camera-confirmed block.
+            if lane_at_block is None or abs(lateral - lane_at_block) > self._lane_width_m / 2 + 0.06:
+                return 0.0
+            # Preserve space for the chassis and a small tracking margin.
+            limit = min(float(self._p['block_max_lane_offset_m']),
+                        max(0.0, self._lane_width_m / 2 - 0.11 - 0.03))
+            distance_on_avoid_side = self._avoid_side * (lateral - lane_at_block)
+            clearance = float(self._p['block_pass_clearance_m'])
+            shift = float(np.clip(distance_on_avoid_side + clearance, min(0.18, limit), limit))
+            offset = self._avoid_side * shift
+            if self._tracked_block_odom is not None:
+                self._pass_offset_m = offset
+        # Latch the shift until the tracked block clears the rear of the robot.
+        return offset * float(np.clip((0.80 - forward) / 0.30, 0.0, 1.0))
+
     def _publish(self, speed: float, angular: float) -> None:
         msg = TwistStamped()
         msg.header.stamp = self.get_clock().now().to_msg()
@@ -419,25 +441,10 @@ class LaneFollower(Node):
         )
         lane_angular = lane_speed * self._curvature
         active_block = self._active_block_point()
-        previous_offset = self._avoid_offset_m
         self._avoid_offset_m = 0.0
         if active_block is not None and self._avoid_side and self._goal is not None:
             forward, lateral = active_block
-            lane_at_block = self._lane_lateral_at(forward)
-            if lane_at_block is not None and 0.0 <= forward < 0.80:
-                # Shift the Pure Pursuit target inside the lane only when the
-                # block overlaps the path the car would otherwise follow.
-                overlaps_path = abs(lateral - lane_at_block) < 0.25
-                if overlaps_path:
-                    desired = lateral + self._avoid_side * float(self._p['block_pass_clearance_m'])
-                    max_offset = float(self._p['block_max_lane_offset_m'])
-                    full_offset = float(np.clip(desired - lane_at_block, -max_offset, max_offset))
-                    ramp = float(np.clip((0.80 - forward) / 0.35, 0.0, 1.0))
-                    self._avoid_offset_m = full_offset * ramp
-            elif -0.22 < forward < 0.0:
-                if self._pass_offset_m is None:
-                    self._pass_offset_m = previous_offset
-                self._avoid_offset_m = self._pass_offset_m * (forward + 0.22) / 0.22
+            self._avoid_offset_m = self._block_avoidance_offset(forward, lateral)
             if abs(self._avoid_offset_m) > 0.005:
                 goal_forward, goal_lateral = self._goal
                 goal_lateral += self._avoid_offset_m
