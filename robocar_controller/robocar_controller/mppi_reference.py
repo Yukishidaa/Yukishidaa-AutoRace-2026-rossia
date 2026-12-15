@@ -22,7 +22,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from action_msgs.msg import GoalStatus
 
 from .lane_geometry import CameraGround, boundary_candidates, choose_boundary, center_path
-from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, route_samples, transform, yaw
+from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, has_connected_progress, route_samples, transform, yaw
 
 
 class MppiReference(Node):
@@ -31,6 +31,7 @@ class MppiReference(Node):
         defaults = {
             'reference_mode': 'camera', 'fixture_route': '', 'fixture_width': 0.65,
             'follow_path_enabled': True,
+            'recovery_radius': 0.12,
             'image_timeout': 0.40, 'cache_timeout': 1.4, 'cache_distance': 0.16,
             'cache_remaining': 0.18, 'lane_width': 0.65, 'grid_resolution': 0.02,
             'camera_height': 0.103, 'camera_pitch': 0.20, 'camera_hfov': math.radians(115),
@@ -62,6 +63,10 @@ class MppiReference(Node):
         self.cancel_sent = False
         self.last_sent = -math.inf
         self.goal_shape = None
+        self.blocked_since = None
+        self.recovery_map = None
+        self.last_checked_map = -1
+        self.clear_maps = 0
         self.last_time_ns = 0
         self.last_status = ''
         self.last_grid_pose = None
@@ -80,8 +85,11 @@ class MppiReference(Node):
         self.action = None
         if self.params['follow_path_enabled']:
             from nav2_msgs.action import FollowPath
+            from nav2_msgs.msg import Costmap
             self.action_type = FollowPath
             self.action = ActionClient(self, FollowPath, '/follow_path')
+            self.hold_pub = self.create_publisher(Bool, '/robocar/mppi/planning_hold', 5)
+            self.create_subscription(Costmap, '/local_costmap/costmap_raw', self.on_costmap, 1)
         self.create_timer(0.10, self.tick)
 
     def on_image(self, message):
@@ -95,6 +103,38 @@ class MppiReference(Node):
     def on_mission(self, message):
         self.mission_allowed = message.data
         self.mission_time = time.monotonic()
+
+    def on_costmap(self, message):
+        self.recovery_map = (message, time.monotonic())
+
+    def recovery_ready(self, route, pose, now_ns, steady):
+        if self.recovery_map is None:
+            return False
+        message, received = self.recovery_map
+        meta = message.metadata
+        # Nav2 1.5.3 populates the raw costmap header, with update_time left zero.
+        stamp = Time.from_msg(message.header.stamp).nanoseconds
+        if (steady - received > .75 or not 0 <= now_ns - stamp <= 750_000_000
+                or stamp <= self.blocked_since):
+            self.clear_maps = 0
+            return False
+        if stamp <= self.last_checked_map:
+            return False
+        self.last_checked_map = stamp
+        resolution = meta.resolution
+        origin = np.array([meta.origin.position.x, meta.origin.position.y])
+        if (message.header.frame_id != 'odom' or not np.isfinite(origin).all()
+                or not math.isfinite(resolution) or resolution < .005
+                or min(meta.size_x, meta.size_y) < 1 or len(message.data) != meta.size_x * meta.size_y):
+            self.clear_maps = 0
+            return False
+        costs = np.asarray(message.data, dtype=np.uint8).reshape((meta.size_y, meta.size_x))
+        if not has_connected_progress(costs, origin, resolution, np.asarray(pose[:2]), route,
+                                      self.params['recovery_radius']):
+            self.clear_maps = 0
+            return False
+        self.clear_maps += 1
+        return self.clear_maps >= 3
 
     def process_image(self, now_ns, steady):
         for index in reversed(range(len(self.pending_images))):
@@ -182,8 +222,12 @@ class MppiReference(Node):
             self.boundaries = (None, None)
             self.finished = False
             self.mission_allowed = False
+            self.blocked_since = None
+            self.recovery_map = None
             self.cancel_goal()
         self.last_time_ns = now.nanoseconds
+        if self.action is not None:
+            self.hold_pub.publish(Bool(data=self.blocked_since is not None))
         if self.odom is None or not 0 <= (now.nanoseconds - Time.from_msg(self.odom[1]).nanoseconds) * 1e-9 <= 0.30:
             self.cancel_goal()
             self.publish_status('odom_unavailable')
@@ -208,6 +252,8 @@ class MppiReference(Node):
                 state = 'lane_lost'
         else:
             route, polygon, state = self.fixture, self.fixture_polygon, 'fixture'
+        if self.blocked_since is not None:
+            state = 'blocked_waiting_for_path'
         self.publish_status(state)
         self.publish_map(polygon, pose, now.to_msg())
         path = self.make_path(route, now.to_msg())
@@ -218,6 +264,15 @@ class MppiReference(Node):
         if route is None or not allowed or self.finished:
             self.cancel_goal()
             return
+        if self.blocked_since is not None:
+            self.cancel_goal()
+            if self.pending_goal or self.goal is not None:
+                return
+            if not self.recovery_ready(route, pose, now.nanoseconds, steady):
+                return
+            self.blocked_since = None
+            self.hold_pub.publish(Bool(data=False))
+            self.get_logger().info('Local path reopened; retrying FollowPath')
         self.follow(path, route, steady)
 
     def make_path(self, route, stamp):
@@ -303,6 +358,11 @@ class MppiReference(Node):
         if outcome.status == GoalStatus.STATUS_SUCCEEDED:
             self.finished = self.mode == 'fixture'
         elif outcome.result.error_code:
+            if outcome.result.error_code == self.action_type.Result.FAILED_TO_MAKE_PROGRESS:
+                self.blocked_since = self.get_clock().now().nanoseconds
+                self.last_checked_map = -1
+                self.clear_maps = 0
+                self.hold_pub.publish(Bool(data=True))
             self.get_logger().warning(f'FollowPath {outcome.result.error_code}: {outcome.result.error_msg}',
                                       throttle_duration_sec=2.0)
 

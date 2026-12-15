@@ -19,6 +19,8 @@ import xml.etree.ElementTree as ET
 from ament_index_python.packages import get_package_share_directory
 import cv2
 from geometry_msgs.msg import TwistStamped
+from gz.msgs.boolean_pb2 import Boolean
+from gz.msgs.entity_pb2 import Entity
 from gz.msgs.pose_v_pb2 import Pose_V
 from gz.transport import Node as GzNode
 from nav_msgs.msg import Odometry
@@ -254,7 +256,7 @@ def holds_zero_command(commands, now):
                 and all(abs(v) < 1e-4 and abs(w) < 1e-4 for _, v, w in recent))
 
 
-def run(case, root, wall_limit, footprint, params_file, gui=False):
+def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False):
     folder = root / case.name
     folder.mkdir()
     world = folder / 'fixture.sdf'
@@ -266,6 +268,8 @@ def run(case, root, wall_limit, footprint, params_file, gui=False):
     timings, sampled = [], {}
     next_sample = started + 1
     outcome = 'wall_timeout'
+    verified_stop = None
+    clear_time = None
     try:
         rendering = '-r' if gui else '-s -r --headless-rendering'
         x, y, heading = case.spawn_pose
@@ -296,17 +300,33 @@ def run(case, root, wall_limit, footprint, params_file, gui=False):
             if observer.exits or observer.overlaps:
                 outcome = 'geometry_violation'
                 break
-            if not case.blocked and math.dist(observer.truth[:2], case.route[-1]) <= 0.09:
+            if (not case.blocked or clear_time is not None) and math.dist(observer.truth[:2], case.route[-1]) <= 0.09:
                 if observer.last_move is not None and observer.clock - observer.last_move >= 0.70:
-                    outcome = 'passed'
+                    outcome = 'resumed_and_passed' if clear_time is not None else 'passed'
                     break
-            if (case.blocked and observer.first_move is not None and observer.last_move is not None
+            if (case.blocked and clear_time is None
+                    and observer.first_move is not None and observer.last_move is not None
                     and observer.clock - observer.last_move >= 2.0 and observer.truth[0] > 0.10
                     and observer.truth[0] < case.obstacles[0].x - case.obstacles[0].length / 2 - 0.066
                     and math.isfinite(observer.minimum) and observer.minimum >= 0.015
                     and holds_zero_command(observer.commands, observer.clock)):
-                outcome = 'safe_stop'
-                break
+                if not clear_after_stop:
+                    outcome = 'safe_stop'
+                    break
+                if verified_stop is None:
+                    verified_stop = {'sim_s': observer.clock, 'pose': observer.truth}
+                    print(f'{case.name}: stop verified, keeping barrier visible for 3 s', flush=True)
+                if observer.clock - verified_stop['sim_s'] >= 3.0:
+                    request = Entity(name='obstacle_0', type=Entity.MODEL)
+                    ok, reply = observer.gz.request('/world/autorace_2026/remove', request, Entity, Boolean, 2000)
+                    if not ok or not reply.data:
+                        outcome = 'barrier_removal_failed'
+                        break
+                    clear_time = observer.clock
+                    observer.obstacles.clear()
+                    print(f'{case.name}: barrier removed at {clear_time:.2f} s', flush=True)
+            elif clear_time is None:
+                verified_stop = None
         if outcome == 'wall_timeout' and (observer.truth is None or observer.scan_count == 0):
             outcome = 'sensor_or_truth_unavailable'
     finally:
@@ -330,6 +350,10 @@ def run(case, root, wall_limit, footprint, params_file, gui=False):
                             if observer.first_move is not None else None),
         'max_progress_m': round(observer.max_progress, 4), 'min_gap_m': observer.minimum if math.isfinite(observer.minimum) else None,
         'overlap_samples': observer.overlaps, 'boundary_exit_samples': observer.exits,
+        'verified_stop': verified_stop, 'barrier_removed_sim_s': clear_time,
+        'first_motion_command_after_removal_sim_s': next(
+            (stamp for stamp, v, w in observer.commands if clear_time is not None
+             and stamp > clear_time and abs(v) > 0.005), None),
         'holds_zero_last_2s': holds_zero_command(observer.commands, observer.clock),
         'last_2s_peak_linear_mps': max((abs(v) for _, v, _ in last_commands), default=None),
         'last_2s_peak_angular_radps': max((abs(w) for _, _, w in last_commands), default=None),
@@ -348,12 +372,16 @@ def main():
     parser.add_argument('--suite', choices=('fixtures', 'roadwork'), default='fixtures')
     parser.add_argument('--case')
     parser.add_argument('--gui', action='store_true', help='Show each run in Gazebo')
+    parser.add_argument('--clear-after-stop', action='store_true',
+                        help='Remove the barrier after a verified stop and require the robot to reach the goal')
     parser.add_argument('--wall-limit', type=float, default=80.0)
     parser.add_argument('--params-file', type=Path)
     args = parser.parse_args()
     scenario_list = roadwork_cases() if args.suite == 'roadwork' else cases()
     if args.case and args.case not in {case.name for case in scenario_list}:
         parser.error('Available cases: ' + ', '.join(case.name for case in scenario_list))
+    if args.clear_after_stop and not any(case.name == args.case and case.blocked for case in scenario_list):
+        parser.error('--clear-after-stop requires selecting a blocked case')
     if 'ROS_DOMAIN_ID' not in os.environ or 'GZ_PARTITION' not in os.environ:
         parser.error('Set dedicated ROS_DOMAIN_ID and GZ_PARTITION before launching isolated fixtures')
     folder = args.output.resolve()
@@ -376,7 +404,8 @@ def main():
         for case in scenario_list:
             if args.case is None or case.name == args.case:
                 print(f'Starting {case.name}', flush=True)
-                result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml', args.gui)
+                result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml',
+                             args.gui, args.clear_after_stop)
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 (folder / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
@@ -384,7 +413,7 @@ def main():
         return 130
     finally:
         rclpy.try_shutdown()
-    return 0 if all(row['outcome'] in ('passed', 'safe_stop') for row in results) else 1
+    return 0 if all(row['outcome'] in ('passed', 'safe_stop', 'resumed_and_passed') for row in results) else 1
 
 
 if __name__ == '__main__':

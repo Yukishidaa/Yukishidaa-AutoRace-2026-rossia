@@ -106,6 +106,7 @@ local_costmap:
       resolution: 0.02
       update_frequency: 10.0
       publish_frequency: 3.0
+      always_send_full_costmap: true
       transform_tolerance: 0.20
       # Convex hull of the deck box and drive wheel cylinders in robocar.urdf.xacro.
       # Wheel outer faces are at +/- (0.1938/2 + 0.022/2). Caster is inside the hull.

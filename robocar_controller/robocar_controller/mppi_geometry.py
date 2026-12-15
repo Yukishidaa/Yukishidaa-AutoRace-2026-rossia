@@ -114,3 +114,28 @@ def footprint_in_grid(hull, grid, origin, resolution):
     covered = np.zeros((high[1] - low[1] + 1, high[0] - low[0] + 1), dtype=np.uint8)
     cv2.fillConvexPoly(covered, vertices - low, 1)
     return not np.any(grid[low[1]:high[1] + 1, low[0]:high[0] + 1][covered != 0] != 0)
+
+
+def has_connected_progress(costs, origin, resolution, start, route, radius):
+    """Test a local route cross-section before retrying a stalled controller."""
+    nearest = np.argmin(np.linalg.norm(route - start, axis=1))
+    ahead = route[nearest:]
+    distance = np.r_[0., np.linalg.norm(np.diff(ahead, axis=0), axis=1).cumsum()]
+    index = min(int(np.searchsorted(distance, 0.50)), len(ahead) - 1)
+    if index == 0:
+        return False
+    target = ahead[index]
+    tangent = target - ahead[index - 1]
+    normal = np.array([-tangent[1], tangent[0]]) / np.linalg.norm(tangent)
+    destinations = target + np.arange(-0.18, 0.19, 0.03)[:, None] * normal
+    size = 2 * math.ceil(radius / resolution) + 1
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
+    free = cv2.erode((costs < 254).astype(np.uint8), kernel, borderValue=0)
+    _, labels = cv2.connectedComponents(free, connectivity=4)
+    cells = np.floor((np.vstack((start, destinations)) - origin) / resolution).astype(int)
+    x, y = cells.T
+    valid = (x >= 0) & (x < labels.shape[1]) & (y >= 0) & (y < labels.shape[0])
+    if not valid[0]:
+        return False
+    component = labels[y[0], x[0]]
+    return bool(component and np.any(labels[y[1:][valid[1:]], x[1:][valid[1:]]] == component))

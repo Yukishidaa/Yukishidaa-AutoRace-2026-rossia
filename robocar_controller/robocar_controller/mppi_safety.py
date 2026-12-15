@@ -82,6 +82,7 @@ class MppiGuard(Node):
             'footprint': '', 'padding': 0.012, 'scan_timeout': 0.40, 'data_timeout': 0.40,
             'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
             'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
+            'require_planning_hold': False,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
@@ -107,6 +108,8 @@ class MppiGuard(Node):
         map_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, '/robocar/mppi/corridor', self.receive('corridor'), map_qos)
         self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
+        if self.params['require_planning_hold']:
+            self.create_subscription(Bool, '/robocar/mppi/planning_hold', self.on_planning_hold, 5)
         self.create_service(SetBool, '~/emergency_stop', self.set_emergency)
         self.create_timer(0.05, self.tick, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
@@ -139,6 +142,12 @@ class MppiGuard(Node):
         response.success = True
         response.message = 'Emergency stop latched' if self.emergency else 'Emergency stop cleared'
         return response
+
+    def on_planning_hold(self, message):
+        previous = self.inputs.get('planning_hold')
+        if previous is None or previous[0].data != message.data:
+            self.discard_command()
+        self.inputs['planning_hold'] = message, time.monotonic()
 
     def discard_command(self):
         self.inputs.pop('command', None)
@@ -179,6 +188,10 @@ class MppiGuard(Node):
         mission = self.fresh('mission', now, steady, self.params['data_timeout'])
         if mission is None or not mission.data:
             return 0.0, 0.0, 'mission_hold'
+        if self.params['require_planning_hold']:
+            hold = self.fresh('planning_hold', now, steady, self.params['data_timeout'])
+            if hold is None or hold.data:
+                return 0.0, 0.0, 'planning_hold'
         scan = self.fresh('scan', now, steady, self.params['scan_timeout'])
         odom = self.fresh('odom', now, steady, self.params['data_timeout'])
         corridor = self.fresh('corridor', now, steady, self.params['data_timeout'])

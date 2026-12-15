@@ -5,7 +5,7 @@ import numpy as np
 
 from robocar_controller.mppi_geometry import (
     Corridor, braking_poses, corridor_grid, corridor_polygon, footprint_hits,
-    footprint_in_grid, route_samples, transform,
+    footprint_in_grid, has_connected_progress, route_samples, transform,
 )
 
 
@@ -14,6 +14,18 @@ class MppiGeometryTest(unittest.TestCase):
         self.route = route_samples([[-0.4, 0.0], [1.0, 0.0]])
         self.polygon = corridor_polygon(self.route, 0.30)
         self.footprint = np.array([[-0.213, -0.108], [0.066, -0.108], [0.066, 0.108], [-0.213, 0.108]])
+
+    def test_recovery_requires_connected_space_wide_enough_for_robot(self):
+        origin = np.array([-0.5, -0.5])
+        costs = np.where(corridor_grid(self.polygon, origin, 0.02, 75), 254, 0).astype(np.uint8)
+        clear = costs.copy()
+        wall_column = 40
+        costs[:, wall_column:wall_column + 2] = 254
+        start = np.array([0., 0.])
+        self.assertFalse(has_connected_progress(costs, origin, 0.02, start, self.route, 0.12))
+        costs[22:28, wall_column:wall_column + 2] = 0
+        self.assertFalse(has_connected_progress(costs, origin, 0.02, start, self.route, 0.12))
+        self.assertTrue(has_connected_progress(clear, origin, 0.02, start, self.route, 0.12))
 
     def test_occluded_route_cache_has_three_independent_limits(self):
         corridor = Corridor(self.route, self.polygon, (0.0, 0.0, 0.0), 1_000_000_000, 10.0)

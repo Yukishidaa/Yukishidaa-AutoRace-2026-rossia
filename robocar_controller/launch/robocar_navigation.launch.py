@@ -55,6 +55,7 @@ def selected_controller(context):
         }]),
         Node(package='robocar_controller', executable='mppi_guard', output='screen', parameters=[sim, {
             'footprint': costmap['footprint'],
+            'require_planning_hold': enable_mppi,
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
             'wait_for_green': wait,
