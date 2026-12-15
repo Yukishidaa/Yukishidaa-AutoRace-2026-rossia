@@ -23,6 +23,11 @@ def generate_launch_description():
             description='Hold at the start until the camera confirms green.',
         ),
         DeclareLaunchArgument('cmd_vel_topic', default_value='/cmd_vel'),
+        DeclareLaunchArgument(
+            'white_value_min',
+            default_value='170',
+            description='Minimum HSV brightness for white lane paint (0–255).',
+        ),
         Node(
             package='robocar_controller',
             executable='lane_follower',
@@ -37,6 +42,7 @@ def generate_launch_description():
                 'lookahead_m': LaunchConfiguration('lookahead_m'),
                 'max_angular_acceleration': 1.6,
                 'camera_timeout_s': LaunchConfiguration('camera_timeout_s'),
+                'white_value_min': ParameterValue(LaunchConfiguration('white_value_min'), value_type=int),
                 'wait_for_green': ParameterValue(LaunchConfiguration('wait_for_green'), value_type=bool),
             }],
         ),

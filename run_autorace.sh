@@ -97,7 +97,8 @@ if [[ "$ready" != true ]]; then
 fi
 
 echo 'Starting the controller...'
-setsid ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6 wait_for_green:=true &
+# The Gazebo track shoulder enters the white mask at the generic threshold of 170.
+setsid ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6 wait_for_green:=true white_value_min:=200 &
 controller_pid=$!
 
 sleep 2
