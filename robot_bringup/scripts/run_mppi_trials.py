@@ -3,6 +3,7 @@
 
 import argparse
 from collections import Counter, deque
+import csv
 from dataclasses import dataclass
 import json
 import math
@@ -54,6 +55,8 @@ class Case:
     obstacles: tuple = ()
     width: float = 0.65
     blocked: bool = False
+    spawn_pose: tuple = (0.0, 0.0, 0.0)
+    original_blocks: bool = False
 
 
 def cases():
@@ -81,19 +84,43 @@ def fixture_world(case, filename):
     source = Path(get_package_share_directory('robot_bringup')) / 'worlds' / 'autorace_2026.sdf'
     tree = ET.parse(source)
     world = tree.find('world')
+    keep = {'board'}
+    if case.spawn_pose != (0.0, 0.0, 0.0):
+        keep.add('track_surface')
+    if case.original_blocks:
+        keep.update(('work_block_1', 'work_block_2'))
     for model in world.findall('model'):
-        if model.get('name') != 'board':
+        if model.get('name') not in keep:
             world.remove(model)
-    for index, obstacle in enumerate(case.obstacles):
+    for index, obstacle in enumerate(() if case.original_blocks else case.obstacles):
+        x, y = transform(np.array([[obstacle.x, obstacle.y]]), case.spawn_pose)[0]
         model = ET.SubElement(world, 'model', name=f'obstacle_{index}')
         ET.SubElement(model, 'static').text = 'true'
-        ET.SubElement(model, 'pose').text = f'{obstacle.x} {obstacle.y} 0.10 0 0 {obstacle.yaw}'
+        ET.SubElement(model, 'pose').text = f'{x} {y} 0.10 0 0 {obstacle.yaw + case.spawn_pose[2]}'
         link = ET.SubElement(model, 'link', name='body')
         for kind in ('collision', 'visual'):
             part = ET.SubElement(link, kind, name=kind)
             box = ET.SubElement(ET.SubElement(part, 'geometry'), 'box')
             ET.SubElement(box, 'size').text = f'{obstacle.length} {obstacle.width} 0.20'
+            if kind == 'visual':
+                ET.SubElement(ET.SubElement(part, 'material'), 'diffuse').text = '0.9 0.35 0.05 1'
     tree.write(filename, encoding='utf-8', xml_declaration=True)
+
+
+def roadwork_cases():
+    # North straight, facing west. Block centres include the collision mesh offset.
+    spawn = (0.38, 1.72, math.pi)
+    route = [[-0.29, 0.0], [1.50, 0.0]]
+    return [
+        Case('roadwork_original', route, (Obstacle(.6125, .188, .085, .18),
+                                         Obstacle(1.1025, -.188, .085, .18)),
+             spawn_pose=spawn, original_blocks=True),
+        Case('roadwork_shifted', route, (Obstacle(.66, .215, .105, .17, .12),
+                                        Obstacle(1.20, -.218, .13, .15, -.17)), spawn_pose=spawn),
+        Case('roadwork_mirrored', route, (Obstacle(.59, -.21, .09, .16),
+                                         Obstacle(1.17, .215, .10, .17)), spawn_pose=spawn),
+        Case('roadwork_blocked', route, (Obstacle(.77, 0., .14, .82),), blocked=True, spawn_pose=spawn),
+    ]
 
 
 def signed_gap(hull, obstacle):
@@ -107,6 +134,7 @@ def signed_gap(hull, obstacle):
 class Observer(Node):
     def __init__(self, case, footprint):
         super().__init__('mppi_trial_observer')
+        self.case = case
         self.route = route_samples(case.route)
         self.border = corridor_polygon(self.route, case.width / 2, end_extension=0.25).astype(np.float32)
         self.obstacles = [item.polygon() for item in case.obstacles]
@@ -164,6 +192,10 @@ class Observer(Node):
     def update_truth(self):
         if self.truth_queue:
             stamp, pose = self.truth_queue.pop()
+            ox, oy, heading = self.case.spawn_pose
+            c, s = math.cos(heading), math.sin(heading)
+            dx, dy = pose[0] - ox, pose[1] - oy
+            pose = (c * dx + s * dy, -s * dx + c * dy, math.remainder(pose[2] - heading, math.tau))
             if self.truth is not None and math.dist(pose[:2], self.truth[:2]) > 0.00015:
                 if self.first_move is None:
                     self.first_move = stamp
@@ -222,7 +254,7 @@ def holds_zero_command(commands, now):
                 and all(abs(v) < 1e-4 and abs(w) < 1e-4 for _, v, w in recent))
 
 
-def run(case, root, wall_limit, footprint, params_file):
+def run(case, root, wall_limit, footprint, params_file, gui=False):
     folder = root / case.name
     folder.mkdir()
     world = folder / 'fixture.sdf'
@@ -235,9 +267,12 @@ def run(case, root, wall_limit, footprint, params_file):
     next_sample = started + 1
     outcome = 'wall_timeout'
     try:
+        rendering = '-r' if gui else '-s -r --headless-rendering'
+        x, y, heading = case.spawn_pose
         processes.append(spawn(['ros2', 'launch', 'robot_bringup', 'autorace_2026.launch.py',
-                                'rviz:=false', 'chase_camera:=false', 'spawn_x:=0.0', 'spawn_y:=0.0',
-                                f'gz_args:=-s -r --headless-rendering "{world}"'], folder / 'gazebo.log'))
+                                'rviz:=false', f'chase_camera:={str(gui).lower()}',
+                                f'spawn_x:={x}', f'spawn_y:={y}', f'spawn_yaw:={heading}',
+                                f'gz_args:={rendering} "{world}"'], folder / 'gazebo.log'))
         nav = ['ros2', 'launch', 'robocar_controller', launch_name, 'controller:=mppi',
                'reference_mode:=fixture', 'wait_for_green:=false', f'fixture_route:={json.dumps(case.route)}',
                f'fixture_width:={case.width}']
@@ -283,6 +318,11 @@ def run(case, root, wall_limit, footprint, params_file):
     linear = [v for _, v, _ in observer.controller_commands if v > 1e-4]
     periods = [b - a for a, b in zip(moving, moving[1:]) if 0.005 < b - a < 0.2]
     wall = time.monotonic() - started
+    with (folder / 'commands_after_guard.csv').open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(('sim_s', 'linear_mps', 'angular_radps'))
+        writer.writerows(observer.commands)
+    last_commands = [cmd for cmd in observer.commands if observer.clock - 2.0 <= cmd[0] <= observer.clock + 0.02]
     return {
         'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
         'final_truth': observer.truth, 'final_odom': observer.odom, 'scan_count': observer.scan_count,
@@ -290,6 +330,9 @@ def run(case, root, wall_limit, footprint, params_file):
                             if observer.first_move is not None else None),
         'max_progress_m': round(observer.max_progress, 4), 'min_gap_m': observer.minimum if math.isfinite(observer.minimum) else None,
         'overlap_samples': observer.overlaps, 'boundary_exit_samples': observer.exits,
+        'holds_zero_last_2s': holds_zero_command(observer.commands, observer.clock),
+        'last_2s_peak_linear_mps': max((abs(v) for _, v, _ in last_commands), default=None),
+        'last_2s_peak_angular_radps': max((abs(w) for _, _, w in last_commands), default=None),
         'guard_status': dict(observer.status), 'command_count': len(observer.controller_commands),
         'controller_positive_speed_median_m_s': round(statistics.median(linear), 4) if linear else None,
         'controller_hz_median_sim_moving': round(1 / statistics.median(periods), 2) if periods else None,
@@ -300,13 +343,17 @@ def run(case, root, wall_limit, footprint, params_file):
 
 
 def main():
-    scenario_list = cases()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--case', choices=[case.name for case in scenario_list])
+    parser.add_argument('--suite', choices=('fixtures', 'roadwork'), default='fixtures')
+    parser.add_argument('--case')
+    parser.add_argument('--gui', action='store_true', help='Show each run in Gazebo')
     parser.add_argument('--wall-limit', type=float, default=80.0)
     parser.add_argument('--params-file', type=Path)
     args = parser.parse_args()
+    scenario_list = roadwork_cases() if args.suite == 'roadwork' else cases()
+    if args.case and args.case not in {case.name for case in scenario_list}:
+        parser.error('Available cases: ' + ', '.join(case.name for case in scenario_list))
     if 'ROS_DOMAIN_ID' not in os.environ or 'GZ_PARTITION' not in os.environ:
         parser.error('Set dedicated ROS_DOMAIN_ID and GZ_PARTITION before launching isolated fixtures')
     folder = args.output.resolve()
@@ -318,6 +365,7 @@ def main():
     shutil.copyfile(params, folder / 'profile.yaml')
     (folder / 'cases.json').write_text(json.dumps([
         {'name': case.name, 'route': case.route, 'width': case.width, 'blocked': case.blocked,
+         'spawn_pose': case.spawn_pose, 'original_blocks': case.original_blocks,
          'obstacles': [vars(obstacle) for obstacle in case.obstacles]}
         for case in scenario_list if args.case is None or args.case == case.name
     ], indent=2) + '\n')
@@ -327,7 +375,8 @@ def main():
     try:
         for case in scenario_list:
             if args.case is None or case.name == args.case:
-                result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml')
+                print(f'Starting {case.name}', flush=True)
+                result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml', args.gui)
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 (folder / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
