@@ -21,7 +21,8 @@ from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from action_msgs.msg import GoalStatus
 
-from .lane_geometry import CameraGround, boundary_candidates, choose_boundary, center_path
+from .mppi_lane import blind_center, inferred_lane
+from .lane_geometry import CameraGround, boundary_candidates, choose_boundary
 from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, has_connected_progress, route_samples, transform, yaw
 
 
@@ -53,6 +54,8 @@ class MppiReference(Node):
         self.tf = Buffer(node=self)
         self.listener = TransformListener(self.tf, self)
         self.boundaries = (None, None)
+        self.pair_anchor = None
+        self.inferred = False
         self.pending_images = deque(maxlen=5)
         self.corridor = None
         self.odom = None
@@ -160,15 +163,31 @@ class MppiReference(Node):
     def update_camera_corridor(self, message, pose, stamp_ns, received):
         try:
             image = self.bridge.imgmsg_to_cv2(message, desired_encoding='bgr8')
-            result = self.camera_corridor(image)
+            history = None
+            if self.corridor is not None:
+                if stamp_ns <= self.corridor.stamp_ns:
+                    return
+                if self.corridor.usable(pose, stamp_ns, received, self.params['cache_timeout'],
+                                        self.params['cache_distance'], self.params['cache_remaining']):
+                    history = transform(self.corridor.route - pose[:2], (0., 0., -pose[2]))
+            result = self.camera_corridor(image, history)
         except (CvBridgeError, cv2.error, ValueError) as error:
             self.get_logger().warning(f'Invalid lane image: {error}', throttle_duration_sec=2.0)
             return
+        inferred = result is None
+        if not inferred:
+            self.pair_anchor = (pose, stamp_ns)
+        elif self.pair_anchor is not None and history is not None:
+            origin, start = self.pair_anchor
+            if (0 <= stamp_ns - start <= 30_000_000_000
+                    and math.dist(origin[:2], pose[:2]) <= 2.):
+                result = inferred_lane(*self.boundaries, self.params['lane_width'], self.corridor.route, pose)
         if result is not None:
+            self.inferred = inferred
             route, polygon = result
             self.corridor = Corridor(transform(route, pose), transform(polygon, pose), pose, stamp_ns, received)
 
-    def camera_corridor(self, image):
+    def camera_corridor(self, image, history=None):
         height, width = image.shape[:2]
         roi_top = int(0.43 * height)
         hsv = cv2.cvtColor(image[roi_top:int(0.84 * height)], cv2.COLOR_BGR2HSV)
@@ -179,6 +198,13 @@ class MppiReference(Node):
         )
         masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
                  cv2.inRange(hsv, (0, 0, self.params['white_value_min']), (180, 70, 255))]
+        # Close short breaks in bright paint where shadows cross the stripe.
+        gap = max(1, round(height / 60)) | 1
+        kernel = np.zeros((gap, gap * 3), np.uint8)
+        cv2.line(kernel, (0, 0), (gap * 3 - 1, gap - 1), 1)
+        white = masks[1]
+        masks[1] = (white | cv2.morphologyEx(white, cv2.MORPH_CLOSE, kernel)
+                    | cv2.morphologyEx(white, cv2.MORPH_CLOSE, np.flipud(kernel)))
         choices = [choose_boundary(boundary_candidates(mask, roi_top, camera), side,
                                    self.params['lane_width'], previous)
                    for mask, side, previous in zip(masks, (1, -1), self.boundaries)]
@@ -189,29 +215,38 @@ class MppiReference(Node):
         near, far = max(left.near, right.near), min(left.far, right.far)
         # A small change in heading can slide one edge toward the top of
         # the ROI on the straight. Keep the shared visible span as a gate.
-        if near > 0.32 or far - near < 0.18 or far < 0.32:
+        if far - near < .18 or far < .32:
             return None
-        sample = np.linspace(near, far, 8)
+        angle = math.atan(left.slope(near)) - math.atan(right.slope(near))
+        if abs(angle) > math.pi / 4:
+            return None
+        if near > .32 and (min(left.near, right.near) > .32 or near - min(left.near, right.near) > .25
+                           or abs(angle) > .25 or near > .5):
+            return None
+        # At a bend or junction the far ends of the curves can belong
+        # to different road sections. Keep only the contiguous valid prefix.
+        sample = np.arange(near, far, .01)
         widths = np.polyval(left.coefficients, sample) - np.polyval(right.coefficients, sample)
-        if not np.all((widths >= 0.30) & (widths <= 0.95)):
-            return None
-        center = np.asarray(center_path(left, right, self.params['lane_width']))
-        if len(center) < 4:
-            return None
-        # Behind the visible ROI extend the near tangent just enough for the rear
-        # footprint. Never extrapolate forward past the actually observed edges.
-        end = center[-1, 0]
-        x = np.arange(-0.34, end + 0.001, 0.025)
-        left_y, right_y = [np.where(x >= near, np.polyval(bound.coefficients, x),
-                                   bound.lateral(near) + np.clip(bound.slope(near), -0.75, 0.75) * (x - near))
-                           for bound in (left, right)]
+        invalid = np.flatnonzero(~((widths >= .30) & (widths <= .95)))
+        if invalid.size:
+            far = sample[invalid[0]] - .01
+            if far - near < .18 or far < .32:
+                return None
+        x = np.arange(-.34, far, .025)
+        # Diverging edge fits can intersect behind the camera. Continue their
+        # common tangent through the blind zone, capping width at the lane prior.
+        slope = np.clip((left.slope(near) + right.slope(near)) / 2, -.75, .75)
+        mid = (left.lateral(near) + right.lateral(near)) / 2 + slope * (x - near)
+        if history is not None and np.all(np.diff(history[:, 0]) > 0):
+            mid = blind_center(history, x, near, (left.lateral(near) + right.lateral(near)) / 2)
+        half = min(widths[0], self.params['lane_width']) / 2
+        left_y = np.where(x >= near, np.polyval(left.coefficients, x), mid + half)
+        right_y = np.where(x >= near, np.polyval(right.coefficients, x), mid - half)
         if np.min(left_y - right_y) < 0.30:
             return None
         polygon = np.vstack((np.column_stack((x, left_y)), np.column_stack((x, right_y))[::-1]))
-        rear = np.column_stack((x[x < near], (left_y[x < near] + right_y[x < near]) / 2))
-        # Leave observed road beyond the action goal for the front of the body
-        # and the last part of the braking envelope.
-        route = np.vstack((rear, center[center[:, 0] <= x[-1] - 0.15]))
+        # Leave observed road beyond the action goal for the front of the body.
+        route = np.column_stack((x, (left_y + right_y) / 2))[:-6]
         if route[-1, 0] < 0.17:
             return None
         return route, polygon
@@ -221,6 +256,7 @@ class MppiReference(Node):
         steady = time.monotonic()
         if now.nanoseconds <= 0 or now.nanoseconds < self.last_time_ns:
             self.corridor = self.odom = None
+            self.pair_anchor = None
             self.pending_images.clear()
             self.boundaries = (None, None)
             self.finished = False
@@ -249,7 +285,9 @@ class MppiReference(Node):
                 self.params['cache_distance'], self.params['cache_remaining'],
             ):
                 route, polygon = current.route, current.polygon
-                state = 'camera' if (now.nanoseconds - current.stamp_ns) * 1e-9 < 0.25 else 'cached_camera'
+                state = 'inferred_camera' if self.inferred else 'camera'
+                if now.nanoseconds - current.stamp_ns >= 250_000_000:
+                    state = 'cached_camera'
             else:
                 route = polygon = None
                 state = 'lane_lost'

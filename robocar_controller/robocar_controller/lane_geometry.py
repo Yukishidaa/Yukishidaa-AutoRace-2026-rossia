@@ -17,6 +17,7 @@ class Boundary:
     far: float
     rows: int
     residual: float
+    samples: Optional[np.ndarray] = None
 
     def lateral(self, forward: float) -> float:
         return float(np.polyval(self.coefficients, forward))
@@ -92,6 +93,7 @@ def boundary_candidates(mask: np.ndarray, roi_top: int, camera: CameraGround) ->
             far=float(np.max(points[:, 0])),
             rows=len(points),
             residual=residual,
+            samples=points,
         ))
     return candidates
 

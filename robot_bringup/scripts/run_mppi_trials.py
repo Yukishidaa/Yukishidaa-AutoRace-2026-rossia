@@ -109,13 +109,27 @@ def fixture_world(case, filename):
     tree.write(filename, encoding='utf-8', xml_declaration=True)
 
 
-def roadwork_cases():
-    # North straight, facing west. Block centres include the collision mesh offset.
+def roadwork_cases(seed=None):
+    # North straight, facing west. STL spans [0,85] x [0,180] mm. The SDF collision
+    # translation and roll already center it on each model origin.
     spawn = (0.38, 1.72, math.pi)
     route = [[-0.29, 0.0], [1.50, 0.0]]
+    if seed is not None:
+        # Keep each rotated box inside the painted lane, with a clear start
+        # and finish. Only the simulator and observer see these dimensions.
+        rng = np.random.default_rng(seed)
+        obstacles = []
+        for x in (.57, 1.15):
+            length, width = rng.uniform(.08, .14), rng.uniform(.12, .19)
+            yaw = rng.uniform(-.35, .35)
+            side = rng.choice([-1, 1])
+            half = (abs(math.sin(yaw)) * length + math.cos(yaw) * width) / 2
+            obstacles.append(Obstacle(x + rng.uniform(-.09, .09),
+                                      float(side * rng.uniform(.12, .32 - half)), length, width, yaw))
+        return [Case(f'roadwork_seed_{seed}', route, tuple(obstacles), spawn_pose=spawn)]
     return [
-        Case('roadwork_original', route, (Obstacle(.6125, .188, .085, .18),
-                                         Obstacle(1.1025, -.188, .085, .18)),
+        Case('roadwork_original', route, (Obstacle(.57, .188, .085, .18),
+                                         Obstacle(1.06, -.188, .085, .18)),
              spawn_pose=spawn, original_blocks=True),
         Case('roadwork_shifted', route, (Obstacle(.66, .215, .105, .17, .12),
                                         Obstacle(1.20, -.218, .13, .15, -.17)), spawn_pose=spawn),
@@ -142,6 +156,7 @@ class Observer(Node):
         self.obstacles = [item.polygon() for item in case.obstacles]
         self.footprint = footprint
         self.clock = 0.0
+        self.measured_poses = []
         self.truth = None
         self.odom = None
         self.last_truth_at = None
@@ -202,6 +217,7 @@ class Observer(Node):
                 if self.first_move is None:
                     self.first_move = stamp
                 self.last_move = stamp
+            self.measured_poses.append((stamp, *pose))
             self.truth = pose
             self.last_truth_at = time.monotonic()
             self.measure(pose)
@@ -256,7 +272,7 @@ def holds_zero_command(commands, now):
                 and all(abs(v) < 1e-4 and abs(w) < 1e-4 for _, v, w in recent))
 
 
-def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False):
+def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False, camera=False):
     folder = root / case.name
     folder.mkdir()
     world = folder / 'fixture.sdf'
@@ -278,8 +294,12 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
                                 f'spawn_x:={x}', f'spawn_y:={y}', f'spawn_yaw:={heading}',
                                 f'gz_args:={rendering} "{world}"'], folder / 'gazebo.log'))
         nav = ['ros2', 'launch', 'robocar_controller', launch_name, 'controller:=mppi',
-               'reference_mode:=fixture', 'wait_for_green:=false', f'fixture_route:={json.dumps(case.route)}',
-               f'fixture_width:={case.width}']
+               'wait_for_green:=false']
+        if camera:
+            nav.extend(['reference_mode:=camera', 'white_value_min:=200', 'camera_timeout_s:=0.6'])
+        else:
+            nav.extend(['reference_mode:=fixture', f'fixture_route:={json.dumps(case.route)}',
+                        f'fixture_width:={case.width}'])
         if params_file:
             nav.append(f'params_file:={params_file}')
         processes.append(spawn(nav, folder / 'mppi.log'))
@@ -301,7 +321,8 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
                 outcome = 'geometry_violation'
                 break
             if (not case.blocked or clear_time is not None) and math.dist(observer.truth[:2], case.route[-1]) <= 0.09:
-                if observer.last_move is not None and observer.clock - observer.last_move >= 0.70:
+                # The camera controller sees a continuous road, with no fixture goal.
+                if camera or (observer.last_move is not None and observer.clock - observer.last_move >= 0.70):
                     outcome = 'resumed_and_passed' if clear_time is not None else 'passed'
                     break
             if (case.blocked and clear_time is None
@@ -342,9 +363,13 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         writer = csv.writer(stream)
         writer.writerow(('sim_s', 'linear_mps', 'angular_radps'))
         writer.writerows(observer.commands)
+    with (folder / 'poses.csv').open('w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(('sim_s', 'x_from_spawn_m', 'y_from_spawn_m', 'yaw_from_spawn_rad'))
+        writer.writerows(observer.measured_poses)
     last_commands = [cmd for cmd in observer.commands if observer.clock - 2.0 <= cmd[0] <= observer.clock + 0.02]
     return {
-        'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
+        'reference': 'camera' if camera else 'fixture', 'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
         'final_truth': observer.truth, 'final_odom': observer.odom, 'scan_count': observer.scan_count,
         'move_time_sim_s': (round(observer.last_move - observer.first_move, 3)
                             if observer.first_move is not None else None),
@@ -371,13 +396,19 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--suite', choices=('fixtures', 'roadwork'), default='fixtures')
     parser.add_argument('--case')
+    parser.add_argument('--seed', type=int, help='Generate one reproducible roadwork layout')
+    parser.add_argument('--camera', action='store_true', help='Use camera boundaries in the roadwork suite')
     parser.add_argument('--gui', action='store_true', help='Show each run in Gazebo')
     parser.add_argument('--clear-after-stop', action='store_true',
                         help='Remove the barrier after a verified stop and require the robot to reach the goal')
     parser.add_argument('--wall-limit', type=float, default=80.0)
     parser.add_argument('--params-file', type=Path)
     args = parser.parse_args()
-    scenario_list = roadwork_cases() if args.suite == 'roadwork' else cases()
+    if args.camera and args.suite != 'roadwork':
+        parser.error('--camera requires the marked roadwork suite')
+    if args.seed is not None and (args.suite != 'roadwork' or args.seed < 0):
+        parser.error('--seed requires --suite roadwork and a non-negative integer')
+    scenario_list = roadwork_cases(args.seed) if args.suite == 'roadwork' else cases()
     if args.case and args.case not in {case.name for case in scenario_list}:
         parser.error('Available cases: ' + ', '.join(case.name for case in scenario_list))
     if args.clear_after_stop and not any(case.name == args.case and case.blocked for case in scenario_list):
@@ -405,7 +436,7 @@ def main():
             if args.case is None or case.name == args.case:
                 print(f'Starting {case.name}', flush=True)
                 result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml',
-                             args.gui, args.clear_after_stop)
+                             args.gui, args.clear_after_stop, args.camera)
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 (folder / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
