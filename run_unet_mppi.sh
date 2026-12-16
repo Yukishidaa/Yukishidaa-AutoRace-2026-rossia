@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Start the perception and navigation nodes against an existing simulation.
+set -eo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+source /opt/ros/lyrical/setup.bash
+source install/local_setup.bash
+python=recordings/.unet-env/bin/python
+model=mvp/road_unet_v2.pt
+if [[ ! -x "$python" || ! -r "$model" ]]; then
+    echo 'Missing CPU environment or U-Net v2 weights. See robocar_controller/README.md.' >&2
+    exit 1
+fi
+masks=''
+nav=''
+cleanup() {
+    trap - EXIT INT TERM
+    for pid in "$nav" "$masks"; do
+        if [[ -n "$pid" ]]; then kill -INT -- "-$pid" 2>/dev/null || true; fi
+    done
+    wait || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true &
+masks=$!
+setsid ros2 launch robocar_controller robocar_navigation.launch.py \
+    controller:=mppi reference_mode:=unet camera_timeout_s:=0.6 &
+nav=$!
+wait -n "$masks" "$nav"

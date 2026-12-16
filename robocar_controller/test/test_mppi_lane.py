@@ -74,7 +74,7 @@ def test_repeated_partial_frames_do_not_refresh_the_pair_anchor():
     pose = (0., 0., 0.)
     old = route_samples([[-.35, 0.], [.55, 0.]])
     node = SimpleNamespace(
-        params=dict(cache_timeout=1.4, cache_distance=.16, cache_remaining=.18, lane_width=.65),
+        mode="camera", params=dict(cache_timeout=1.4, cache_distance=.16, cache_remaining=.18, lane_width=.65),
         bridge=SimpleNamespace(imgmsg_to_cv2=lambda *a, **k: None),
         camera_corridor=lambda *a: None, boundaries=(None, edge(-.325)),
         corridor=Corridor(old, None, pose, 0, 0.), pair_anchor=(pose, 0),

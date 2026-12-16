@@ -59,7 +59,8 @@ class CameraGround:
         return int(round(column)), int(round(row))
 
 
-def boundary_candidates(mask: np.ndarray, roi_top: int, camera: CameraGround) -> list[Boundary]:
+def boundary_candidates(mask: np.ndarray, roi_top: int, camera: CameraGround, *,
+                        max_sample_gap: Optional[float] = None) -> list[Boundary]:
     """Follow connected paint through rows; reject short lettering and broad symbols."""
     count, labels, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     candidates = []
@@ -79,6 +80,14 @@ def boundary_candidates(mask: np.ndarray, roi_top: int, camera: CameraGround) ->
         if len(ground_points) < 12:
             continue
         points = np.asarray(ground_points)
+        if max_sample_gap is not None:
+            # Segmentation can join transverse paint to the stripe. Keep
+            # the continuous portion nearest the camera (rows run far to near).
+            gaps = np.flatnonzero(np.linalg.norm(np.diff(points, axis=0), axis=1) > max_sample_gap)
+            if gaps.size:
+                points = points[gaps[-1]+1:]
+                if len(points) < 12:
+                    continue
         forward_span = float(np.ptp(points[:, 0]))
         if forward_span < 0.10:
             continue

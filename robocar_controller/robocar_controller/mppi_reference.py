@@ -21,6 +21,7 @@ from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from action_msgs.msg import GoalStatus
 
+from .lane_memory import LaneMemory
 from .mppi_lane import blind_center, inferred_lane
 from .lane_geometry import CameraGround, boundary_candidates, choose_boundary
 from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, has_connected_progress, route_samples, transform, yaw
@@ -41,8 +42,8 @@ class MppiReference(Node):
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         self.mode = self.params['reference_mode']
-        if self.mode not in ('camera', 'fixture'):
-            raise ValueError('reference_mode must be camera or fixture')
+        if self.mode not in ('camera', 'unet', 'fixture'):
+            raise ValueError('reference_mode must be camera, unet or fixture')
         self.fixture = None
         if self.mode == 'fixture':
             points = json.loads(self.params['fixture_route'])
@@ -56,6 +57,9 @@ class MppiReference(Node):
         self.boundaries = (None, None)
         self.pair_anchor = None
         self.inferred = False
+        self.memory = LaneMemory()
+        self.memory_used = False
+        self.last_mask = None
         self.pending_images = deque(maxlen=5)
         self.corridor = None
         self.odom = None
@@ -77,8 +81,9 @@ class MppiReference(Node):
         self.grid = None
         self.grid_origin = None
         self.subscribe_image = None
-        if self.mode == 'camera':
-            self.subscribe_image = self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
+        if self.mode != 'fixture':
+            topic = '/unet/classes' if self.mode == 'unet' else '/camera/image_raw'
+            self.subscribe_image = self.create_subscription(Image, topic, self.on_image, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
         self.path_pub = self.create_publisher(Path, '/robocar/mppi/reference_path', 5)
@@ -162,7 +167,12 @@ class MppiReference(Node):
 
     def update_camera_corridor(self, message, pose, stamp_ns, received):
         try:
-            image = self.bridge.imgmsg_to_cv2(message, desired_encoding='bgr8')
+            unet = self.mode == 'unet'
+            if unet and message.encoding != 'mono8':
+                return
+            image = self.bridge.imgmsg_to_cv2(message, desired_encoding='mono8' if unet else 'bgr8')
+            if unet and (image.min() < 1 or image.max() > 5):
+                return
             history = None
             if self.corridor is not None:
                 if stamp_ns <= self.corridor.stamp_ns:
@@ -170,19 +180,35 @@ class MppiReference(Node):
                 if self.corridor.usable(pose, stamp_ns, received, self.params['cache_timeout'],
                                         self.params['cache_distance'], self.params['cache_remaining']):
                     history = transform(self.corridor.route - pose[:2], (0., 0., -pose[2]))
+            predicted = (None, None)
+            if unet:
+                self.last_mask = stamp_ns, received
+                predicted = self.memory.predict(pose, stamp_ns, received)
+                self.boundaries = predicted
             result = self.camera_corridor(image, history)
         except (CvBridgeError, cv2.error, ValueError) as error:
             self.get_logger().warning(f'Invalid lane image: {error}', throttle_duration_sec=2.0)
             return
         inferred = result is None
+        recovered = False
         if not inferred:
             self.pair_anchor = (pose, stamp_ns)
+            if unet:
+                self.memory.store(self.boundaries, pose, stamp_ns, received, result[1][:, 0].max())
         elif self.pair_anchor is not None and history is not None:
             origin, start = self.pair_anchor
             if (0 <= stamp_ns - start <= 30_000_000_000
                     and math.dist(origin[:2], pose[:2]) <= 2.):
-                result = inferred_lane(*self.boundaries, self.params['lane_width'], self.corridor.route, pose)
+                if unet and self.boundaries.count(None) == 1:
+                    pair = tuple(live if live is not None else past
+                                 for live, past in zip(self.boundaries, predicted))
+                    if all(pair):
+                        result = self.paired_corridor(*pair, history, margin=.045)
+                        recovered = result is not None
+                if result is None:
+                    result = inferred_lane(*self.boundaries, self.params['lane_width'], self.corridor.route, pose)
         if result is not None:
+            self.memory_used = recovered
             self.inferred = inferred
             route, polygon = result
             self.corridor = Corridor(transform(route, pose), transform(polygon, pose), pose, stamp_ns, received)
@@ -190,28 +216,36 @@ class MppiReference(Node):
     def camera_corridor(self, image, history=None):
         height, width = image.shape[:2]
         roi_top = int(0.43 * height)
-        hsv = cv2.cvtColor(image[roi_top:int(0.84 * height)], cv2.COLOR_BGR2HSV)
+        roi = image[roi_top:int(0.84 * height)]
         camera = CameraGround(
             width, height, (width / 2) / math.tan(self.params['camera_hfov'] / 2),
             self.params['camera_height'], self.params['camera_pitch'],
             self.params['camera_forward'], self.params['camera_lateral'],
         )
-        masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
-                 cv2.inRange(hsv, (0, 0, self.params['white_value_min']), (180, 70, 255))]
-        # Close short breaks in bright paint where shadows cross the stripe.
-        gap = max(1, round(height / 60)) | 1
-        kernel = np.zeros((gap, gap * 3), np.uint8)
-        cv2.line(kernel, (0, 0), (gap * 3 - 1, gap - 1), 1)
-        white = masks[1]
-        masks[1] = (white | cv2.morphologyEx(white, cv2.MORPH_CLOSE, kernel)
-                    | cv2.morphologyEx(white, cv2.MORPH_CLOSE, np.flipud(kernel)))
-        choices = [choose_boundary(boundary_candidates(mask, roi_top, camera), side,
+        if image.ndim == 2:
+            masks = [cv2.inRange(roi, label, label) for label in (3, 2)]
+        else:
+            hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+            masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
+                     cv2.inRange(hsv, (0, 0, self.params['white_value_min']), (180, 70, 255))]
+            # Close short breaks in bright paint where shadows cross the stripe.
+            gap = max(1, round(height / 60)) | 1
+            kernel = np.zeros((gap, gap * 3), np.uint8)
+            cv2.line(kernel, (0, 0), (gap * 3 - 1, gap - 1), 1)
+            white = masks[1]
+            masks[1] = (white | cv2.morphologyEx(white, cv2.MORPH_CLOSE, kernel)
+                        | cv2.morphologyEx(white, cv2.MORPH_CLOSE, np.flipud(kernel)))
+        choices = [choose_boundary(boundary_candidates(mask, roi_top, camera,
+                                                      max_sample_gap=.16 if image.ndim == 2 else None), side,
                                    self.params['lane_width'], previous)
                    for mask, side, previous in zip(masks, (1, -1), self.boundaries)]
         left, right = choices
         self.boundaries = tuple(choices)
         if left is None or right is None:
             return None
+        return MppiReference.paired_corridor(self, left, right, history)
+
+    def paired_corridor(self, left, right, history, margin=0.):
         near, far = max(left.near, right.near), min(left.far, right.far)
         # A small change in heading can slide one edge toward the top of
         # the ROI on the straight. Keep the shared visible span as a gate.
@@ -242,6 +276,14 @@ class MppiReference(Node):
         half = min(widths[0], self.params['lane_width']) / 2
         left_y = np.where(x >= near, np.polyval(left.coefficients, x), mid + half)
         right_y = np.where(x >= near, np.polyval(right.coefficients, x), mid - half)
+        if margin:
+            midline = (left_y + right_y) / 2
+            check = (x >= 0.) & (x <= history[-1, 0])
+            if (not np.all(np.diff(history[:, 0]) > 0) or not np.any(check)
+                    or np.max(np.abs(midline[check] - np.interp(x[check], *history.T))) > .09):
+                return None
+            left_y -= margin
+            right_y += margin
         if np.min(left_y - right_y) < 0.30:
             return None
         polygon = np.vstack((np.column_stack((x, left_y)), np.column_stack((x, right_y))[::-1]))
@@ -257,6 +299,8 @@ class MppiReference(Node):
         if now.nanoseconds <= 0 or now.nanoseconds < self.last_time_ns:
             self.corridor = self.odom = None
             self.pair_anchor = None
+            self.memory.frames.clear()
+            self.last_mask = None
             self.pending_images.clear()
             self.boundaries = (None, None)
             self.finished = False
@@ -275,22 +319,31 @@ class MppiReference(Node):
         if not np.isfinite(pose).all():
             self.cancel_goal()
             return
-        if self.mode == 'camera':
+        if self.mode != 'fixture':
             if self.corridor is not None and (now.nanoseconds - self.corridor.stamp_ns) * 1e-9 > self.params['cache_timeout']:
                 self.boundaries = (None, None)
             self.process_image(now.nanoseconds, steady)
             current = self.corridor
+            mask_stale = self.mode == 'unet' and (self.last_mask is None
+                    or now.nanoseconds - self.last_mask[0] > self.params['image_timeout'] * 1e9
+                    or steady - self.last_mask[1] > self.params['image_timeout'])
+            if mask_stale:
+                current = None
+                self.memory.frames.clear()
+                self.corridor = self.pair_anchor = None
             if current is not None and current.usable(
                 pose, now.nanoseconds, steady, self.params['cache_timeout'],
                 self.params['cache_distance'], self.params['cache_remaining'],
             ):
                 route, polygon = current.route, current.polygon
                 state = 'inferred_camera' if self.inferred else 'camera'
+                if self.mode == 'unet':
+                    state = 'unet_memory' if self.memory_used else ('unet_inferred' if self.inferred else 'unet')
                 if now.nanoseconds - current.stamp_ns >= 250_000_000:
                     state = 'cached_camera'
             else:
                 route = polygon = None
-                state = 'lane_lost'
+                state = 'mask_unavailable' if mask_stale else 'lane_lost'
         else:
             route, polygon, state = self.fixture, self.fixture_polygon, 'fixture'
         if self.blocked_since is not None:
