@@ -41,6 +41,7 @@ def selected_controller(context):
             launch_arguments={
                 'camera_timeout_s': LaunchConfiguration('camera_timeout_s'),
                 'wait_for_green': LaunchConfiguration('wait_for_green'),
+                'white_value_min': LaunchConfiguration('white_value_min'),
                 'cmd_vel_topic': candidate,
             }.items(),
         )]
@@ -52,6 +53,7 @@ def selected_controller(context):
             'fixture_width': ParameterValue(LaunchConfiguration('fixture_width'), value_type=float),
             'grid_resolution': float(costmap['resolution']),
             'image_timeout': ParameterValue(LaunchConfiguration('camera_timeout_s'), value_type=float),
+            'white_value_min': ParameterValue(LaunchConfiguration('white_value_min'), value_type=int),
         }]),
         Node(package='robocar_controller', executable='mppi_guard', output='screen', parameters=[sim, {
             'footprint': costmap['footprint'],
@@ -70,6 +72,7 @@ def generate_launch_description():
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('start_with_gate_hold', default_value='false'),
         DeclareLaunchArgument('camera_timeout_s', default_value='0.4'),
+        DeclareLaunchArgument('white_value_min', default_value='170'),
         DeclareLaunchArgument('reference_mode', default_value='camera', choices=['camera', 'fixture']),
         DeclareLaunchArgument('fixture_route', default_value='[]', description='Test-only path in odom as JSON [[x,y],...]'),
         DeclareLaunchArgument('fixture_width', default_value='0.65'),

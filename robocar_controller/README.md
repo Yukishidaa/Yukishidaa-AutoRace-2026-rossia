@@ -20,7 +20,7 @@ ros2 launch robot_bringup autorace_2026.launch.py
 
 # Второй терминал, один из вариантов
 ros2 launch robocar_controller robocar_navigation.launch.py controller:=pure_pursuit
-ros2 launch robocar_controller robocar_navigation.launch.py controller:=mppi reference_mode:=camera
+ros2 launch robocar_controller robocar_navigation.launch.py controller:=mppi reference_mode:=camera white_value_min:=200 camera_timeout_s:=0.6
 ```
 
 `./run_autorace.sh` по-прежнему запускает исходный Pure Pursuit. В `robocar_navigation.launch.py` оба контроллера используют общий тракт защиты и миссий. При `wait_for_green:=true` запустите обычный цикл `ros2 run referee_console sim_track_control light cycle`. Запрет движения от миссий имеет приоритет, а ручной E-stop защёлкивается до явного сброса. Для передачи событий от судейской логики предусмотрены независимые запреты `hold_gate`, `hold_mandatory_stop` и `hold_finish`. Включайте их при наступлении соответствующей миссии и снимайте после разрешающего события. Геометрия стоп-линии, распознавание стрелы и обязательных зон автоматически пока не определяются. `start_with_gate_hold:=true` удерживает робот на старте до первого явного разрешения по шлагбауму.

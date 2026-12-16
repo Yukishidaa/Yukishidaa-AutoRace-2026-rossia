@@ -36,6 +36,7 @@ class MppiReference(Node):
             'cache_remaining': 0.18, 'lane_width': 0.65, 'grid_resolution': 0.02,
             'camera_height': 0.103, 'camera_pitch': 0.20, 'camera_hfov': math.radians(115),
             'camera_forward': 0.065, 'camera_lateral': -0.00567,
+            'white_value_min': 170,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         self.mode = self.params['reference_mode']
@@ -177,7 +178,7 @@ class MppiReference(Node):
             self.params['camera_forward'], self.params['camera_lateral'],
         )
         masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
-                 cv2.inRange(hsv, (0, 0, 170), (180, 70, 255))]
+                 cv2.inRange(hsv, (0, 0, self.params['white_value_min']), (180, 70, 255))]
         choices = [choose_boundary(boundary_candidates(mask, roi_top, camera), side,
                                    self.params['lane_width'], previous)
                    for mask, side, previous in zip(masks, (1, -1), self.boundaries)]
@@ -186,7 +187,9 @@ class MppiReference(Node):
         if left is None or right is None:
             return None
         near, far = max(left.near, right.near), min(left.far, right.far)
-        if near > 0.27 or far - near < 0.18 or far < 0.32:
+        # A small change in heading can slide one edge toward the top of
+        # the ROI on the straight. Keep the shared visible span as a gate.
+        if near > 0.32 or far - near < 0.18 or far < 0.32:
             return None
         sample = np.linspace(near, far, 8)
         widths = np.polyval(left.coefficients, sample) - np.polyval(right.coefficients, sample)
