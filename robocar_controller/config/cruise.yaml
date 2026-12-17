@@ -1,0 +1,16 @@
+# Overrides for the local road experiment. Keep mppi.yaml as the baseline.
+controller_server:
+  ros__parameters:
+    MPPI:
+      vx_max: 0.18
+      vx_std: 0.06
+      # 36 x 0.1 s at 0.18 m/s covers 0.648 m of the 0.70 m reference.
+      time_steps: 36
+      TrajectoryValidator:
+        collision_lookahead_time: 3.6
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      # Consume asynchronously arriving static layer and laser observations
+      # more often than the 10 Hz control loop. Sensor rates are unchanged.
+      update_frequency: 30.0

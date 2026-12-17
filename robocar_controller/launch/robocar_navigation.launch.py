@@ -14,6 +14,11 @@ def selected_controller(context):
     controller = LaunchConfiguration('controller').perform(context)
     share = Path(get_package_share_directory('robocar_controller'))
     enable_mppi = controller == 'mppi'
+    cruise = LaunchConfiguration('motion_profile').perform(context) == 'cruise'
+    if cruise and (not enable_mppi or LaunchConfiguration('reference_mode').perform(context) != 'local_road'):
+        raise RuntimeError('cruise requires MPPI with local_road')
+    if cruise and LaunchConfiguration('params_file').perform(context):
+        raise RuntimeError('cruise requires the bundled MPPI parameters')
     options = LaunchConfiguration('params_file').perform(context)
     params = options or str(share / 'config' / 'mppi.yaml')
     with open(params, encoding='utf-8') as config:
@@ -29,7 +34,8 @@ def selected_controller(context):
                 raise RuntimeError(f'MPPI requires {package} from the ROS 2 Lyrical Nav2 packages') from error
         nodes = [
             Node(package='nav2_controller', executable='controller_server', name='controller_server',
-                 output='screen', parameters=[params], remappings=[('cmd_vel', candidate)]),
+                 output='screen', parameters=[params, str(share / 'config' / 'cruise.yaml')] if cruise else [params],
+                 remappings=[('cmd_vel', candidate)]),
             Node(package='nav2_lifecycle_manager', executable='lifecycle_manager', name='mppi_lifecycle',
                  output='screen', parameters=[sim, {'autostart': True, 'node_names': ['controller_server']}]),
         ]
@@ -58,6 +64,8 @@ def selected_controller(context):
         Node(package='robocar_controller', executable='mppi_guard', output='screen', parameters=[sim, {
             'footprint': costmap['footprint'],
             'require_planning_hold': enable_mppi,
+            'cruise': cruise,
+            'max_linear': 0.18 if cruise else 0.12,
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
             'wait_for_green': wait,
@@ -68,6 +76,7 @@ def selected_controller(context):
 
 def generate_launch_description():
     return LaunchDescription([
+        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('start_with_gate_hold', default_value='false'),

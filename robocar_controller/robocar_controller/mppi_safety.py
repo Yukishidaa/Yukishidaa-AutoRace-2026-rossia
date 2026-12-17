@@ -23,6 +23,24 @@ from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, tra
 from .traffic_light import StartTrafficLight
 
 
+def cruise_command(v, w, actual, nearest):
+    """Shape only fresh motion requests, before the independent braking checks."""
+    if v <= 0.:
+        return v, w
+    # Retain low speed near lidar returns and on tight turns. Scale both
+    # components together to preserve the controller's requested curvature.
+    clearance = max(0., min(1., (nearest - .45) / .25))
+    bend = max(0., min(1., (2. - abs(w/v)) / 1.25))
+    limit = min(.12 + .06 * min(clearance, bend), max(0., actual[0]) + .025)
+    scale = min(1., limit/v)
+    turn = w * scale
+    # Dampen increasing steering demands using measured yaw rate. A request
+    # to stop or brake must never be delayed by a stored previous command.
+    if actual[1]*turn > 0. and abs(turn) > abs(actual[1]):
+        turn = actual[1] + .55 * (turn - actual[1])
+    return v * scale, turn
+
+
 class MppiMission(Node):
     def __init__(self):
         super().__init__('mppi_mission')
@@ -82,7 +100,7 @@ class MppiGuard(Node):
             'footprint': '', 'padding': 0.012, 'scan_timeout': 0.40, 'data_timeout': 0.40,
             'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
             'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
-            'require_planning_hold': False,
+            'require_planning_hold': False, 'cruise': False,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
@@ -228,6 +246,9 @@ class MppiGuard(Node):
         if not np.isfinite(origin).all():
             return 0.0, 0.0, 'invalid_corridor'
         points = points[np.linalg.norm(points - pose[:2], axis=1) < 1.2]
+        if self.params['cruise']:
+            nearest = np.linalg.norm(points - pose[:2], axis=1).min(initial=np.inf)
+            v, w = cruise_command(v, w, actual, nearest)
         scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
         delay = self.params['reaction_time'] + scan_age
         for linear, angular in (actual, (v, w)):

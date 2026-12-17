@@ -5,7 +5,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, TimerAction
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration, IfElseSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -50,9 +50,16 @@ def generate_launch_description():
         output='screen',
     )
 
+    reduce_clock = LaunchConfiguration('reduce_clock')
+    relay = ExecuteProcess(
+        cmd=[os.path.join(pkg_bringup, 'scripts', 'clock_relay.py')],
+        condition=IfCondition(reduce_clock), output='screen',
+    )
     bridge = Node(
         package='ros_gz_bridge',
         executable='parameter_bridge',
+        remappings=[('/clock', IfElseSubstitution(
+            reduce_clock, if_value='/gazebo/raw_clock', else_value='/clock'))],
         parameters=[{
             'config_file': os.path.join(pkg_bringup, 'config', 'robocar_bridge.yaml'),
             'qos_overrides./tf_static.publisher.durability': 'transient_local',
@@ -84,6 +91,7 @@ def generate_launch_description():
     )
 
     return LaunchDescription([
+        DeclareLaunchArgument('reduce_clock', default_value='false'),
         DeclareLaunchArgument('rviz', default_value='true', description='Open RViz2.'),
         DeclareLaunchArgument('chase_camera', default_value='true'),
         DeclareLaunchArgument('spawn_x', default_value='-1.42'),
@@ -95,6 +103,7 @@ def generate_launch_description():
             description='Arguments passed to gz sim.',
         ),
         gz_sim,
+        relay,
         bridge,
         robot_state_publisher,
         cmd_vel_adapter,

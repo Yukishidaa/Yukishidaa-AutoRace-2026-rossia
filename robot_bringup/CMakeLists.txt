@@ -14,6 +14,7 @@ install(
 install(
   PROGRAMS
     scripts/follow_robocar.py
+    scripts/clock_relay.py
   DESTINATION share/${PROJECT_NAME}/scripts
 )
 

@@ -272,7 +272,7 @@ def holds_zero_command(commands, now):
                 and all(abs(v) < 1e-4 and abs(w) < 1e-4 for _, v, w in recent))
 
 
-def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False, camera=False, unet=None):
+def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False, camera=False, unet=None, cruise=False):
     folder = root / case.name
     folder.mkdir()
     world = folder / 'fixture.sdf'
@@ -290,6 +290,7 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         rendering = '-r' if gui else '-s -r --headless-rendering'
         x, y, heading = case.spawn_pose
         processes.append(spawn(['ros2', 'launch', 'robot_bringup', 'autorace_2026.launch.py',
+                                f'reduce_clock:={str(cruise).lower()}',
                                 'rviz:=false', f'chase_camera:={str(gui).lower()}',
                                 f'spawn_x:={x}', f'spawn_y:={y}', f'spawn_yaw:={heading}',
                                 f'gz_args:={rendering} "{world}"'], folder / 'gazebo.log'))
@@ -307,7 +308,9 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         else:
             nav.extend(['reference_mode:=fixture', f'fixture_route:={json.dumps(case.route)}',
                         f'fixture_width:={case.width}'])
-        if params_file:
+        if cruise:
+            nav.append('motion_profile:=cruise')
+        elif params_file:
             nav.append(f'params_file:={params_file}')
         processes.append(spawn(nav, folder / 'mppi.log'))
         while time.monotonic() - started < wall_limit:
@@ -376,6 +379,7 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         writer.writerows(observer.measured_poses)
     last_commands = [cmd for cmd in observer.commands if observer.clock - 2.0 <= cmd[0] <= observer.clock + 0.02]
     return {
+        'motion_profile': 'cruise' if cruise else 'baseline',
         'reference': unet or ('camera' if camera else 'fixture'), 'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
         'final_truth': observer.truth, 'final_odom': observer.odom, 'scan_count': observer.scan_count,
         'move_time_sim_s': (round(observer.last_move - observer.first_move, 3)
@@ -409,12 +413,15 @@ def main():
     perception.add_argument('--local-road', dest='unet', action='store_const', const='local_road',
                             help='Build a local road grid from U-Net v2 and odometry')
     perception.add_argument('--camera', action='store_true', help='Use camera boundaries in the roadwork suite')
+    parser.add_argument('--cruise', action='store_true', help='Use cruise tuning and the 100 Hz simulation clock')
     parser.add_argument('--gui', action='store_true', help='Show each run in Gazebo')
     parser.add_argument('--clear-after-stop', action='store_true',
                         help='Remove the barrier after a verified stop and require the robot to reach the goal')
     parser.add_argument('--wall-limit', type=float, default=80.0)
     parser.add_argument('--params-file', type=Path)
     args = parser.parse_args()
+    if args.cruise and (args.unet != 'local_road' or args.params_file):
+        parser.error('--cruise requires --local-road and the bundled profile')
     if (args.camera or args.unet) and args.suite != 'roadwork':
         parser.error('--camera, --unet or --local-road requires the marked roadwork suite')
     if args.seed is not None and (args.suite != 'roadwork' or args.seed < 0):
@@ -433,6 +440,8 @@ def main():
     with params.open() as stream:
         config = yaml.safe_load(stream)
     shutil.copyfile(params, folder / 'profile.yaml')
+    if args.cruise:
+        shutil.copyfile(params.with_name('cruise.yaml'), folder / 'cruise.yaml')
     (folder / 'cases.json').write_text(json.dumps([
         {'name': case.name, 'route': case.route, 'width': case.width, 'blocked': case.blocked,
          'spawn_pose': case.spawn_pose, 'original_blocks': case.original_blocks,
@@ -447,7 +456,7 @@ def main():
             if args.case is None or case.name == args.case:
                 print(f'Starting {case.name}', flush=True)
                 result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml',
-                             args.gui, args.clear_after_stop, args.camera, args.unet)
+                             args.gui, args.clear_after_stop, args.camera, args.unet, args.cruise)
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 (folder / 'results.json').write_text(json.dumps(results, indent=2) + '\n')

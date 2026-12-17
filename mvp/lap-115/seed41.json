@@ -1,0 +1,47 @@
+[
+  {
+    "motion_profile": "cruise",
+    "reference": "local_road",
+    "case": "roadwork_seed_41",
+    "outcome": "passed",
+    "sim_s": 13.64,
+    "wall_s": 22.86,
+    "final_truth": [
+      1.429398132129613,
+      -0.05538902780493809,
+      0.1173956016871216
+    ],
+    "final_odom": [
+      1.4371772418026072,
+      -0.03949422445864882,
+      0.11443677269997847
+    ],
+    "scan_count": 137,
+    "move_time_sim_s": 13.238,
+    "max_progress_m": 1.7194,
+    "min_gap_m": 0.043111747133830924,
+    "overlap_samples": 0,
+    "boundary_exit_samples": 0,
+    "verified_stop": null,
+    "barrier_removed_sim_s": null,
+    "first_motion_command_after_removal_sim_s": null,
+    "holds_zero_last_2s": false,
+    "last_2s_peak_linear_mps": 0.12,
+    "last_2s_peak_angular_radps": 0.1396676192454718,
+    "guard_status": {
+      "mission_hold": 13,
+      "clock_unavailable": 28,
+      "planning_hold": 9,
+      "corridor_stale": 1,
+      "no_fresh_command": 9,
+      "run": 300,
+      "controller_zero": 5
+    },
+    "command_count": 130,
+    "controller_positive_speed_median_m_s": 0.17,
+    "controller_hz_median_sim_moving": 9.9,
+    "controller_cpu_percent_median_wall": 16.2,
+    "controller_cpu_percent_peak_wall": 19.0,
+    "controller_rss_peak_mib": 69.2
+  }
+]

@@ -1,0 +1,54 @@
+[
+  {
+    "motion_profile": "cruise",
+    "reference": "local_road",
+    "case": "roadwork_blocked",
+    "outcome": "resumed_and_passed",
+    "sim_s": 18.368,
+    "wall_s": 28.6,
+    "final_truth": [
+      1.4163425840564101,
+      -0.027990533173844194,
+      0.19287634294119194
+    ],
+    "final_odom": [
+      1.4276383664972208,
+      -0.012393883777433749,
+      0.1904829477778995
+    ],
+    "scan_count": 184,
+    "move_time_sim_s": 17.751,
+    "max_progress_m": 1.7063,
+    "min_gap_m": 0.1717853546142578,
+    "overlap_samples": 0,
+    "boundary_exit_samples": 0,
+    "verified_stop": {
+      "sim_s": 7.13,
+      "pose": [
+        0.42233875549982636,
+        -0.09441039704788906,
+        -0.771288448947482
+      ]
+    },
+    "barrier_removed_sim_s": 10.139,
+    "first_motion_command_after_removal_sim_s": 10.392,
+    "holds_zero_last_2s": false,
+    "last_2s_peak_linear_mps": 0.18,
+    "last_2s_peak_angular_radps": 0.13709169925665196,
+    "guard_status": {
+      "clock_unavailable": 12,
+      "mission_hold": 5,
+      "planning_hold": 8,
+      "corridor_stale": 1,
+      "no_fresh_command": 121,
+      "run": 302,
+      "controller_zero": 5
+    },
+    "command_count": 128,
+    "controller_positive_speed_median_m_s": 0.1448,
+    "controller_hz_median_sim_moving": 9.9,
+    "controller_cpu_percent_median_wall": 13.9,
+    "controller_cpu_percent_peak_wall": 18.1,
+    "controller_rss_peak_mib": 67.4
+  }
+]
