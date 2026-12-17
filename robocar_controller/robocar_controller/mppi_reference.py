@@ -21,7 +21,7 @@ from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from action_msgs.msg import GoalStatus
 
-from .lane_memory import LaneMemory
+from .lane_memory import FragmentMemory, LaneMemory, extend_edge, paint_fragments
 from .mppi_lane import blind_center, inferred_lane
 from .lane_geometry import CameraGround, boundary_candidates, choose_boundary
 from .mppi_geometry import Corridor, corridor_grid, corridor_polygon, has_connected_progress, route_samples, transform, yaw
@@ -42,8 +42,11 @@ class MppiReference(Node):
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         self.mode = self.params['reference_mode']
-        if self.mode not in ('camera', 'unet', 'fixture'):
-            raise ValueError('reference_mode must be camera, unet or fixture')
+        if self.mode not in ('camera', 'unet', 'local_road', 'fixture'):
+            raise ValueError('reference_mode must be camera, unet, local_road or fixture')
+        if self.mode == 'local_road':
+            from .local_road import LocalRoad
+            self.road = LocalRoad()
         self.fixture = None
         if self.mode == 'fixture':
             points = json.loads(self.params['fixture_route'])
@@ -56,8 +59,11 @@ class MppiReference(Node):
         self.listener = TransformListener(self.tf, self)
         self.boundaries = (None, None)
         self.pair_anchor = None
+        self.resume_hint = None
         self.inferred = False
         self.memory = LaneMemory()
+        self.fragments = FragmentMemory()
+        self.fragment_used = False
         self.memory_used = False
         self.last_mask = None
         self.pending_images = deque(maxlen=5)
@@ -82,7 +88,7 @@ class MppiReference(Node):
         self.grid_origin = None
         self.subscribe_image = None
         if self.mode != 'fixture':
-            topic = '/unet/classes' if self.mode == 'unet' else '/camera/image_raw'
+            topic = '/unet/classes' if self.mode in ('unet', 'local_road') else '/camera/image_raw'
             self.subscribe_image = self.create_subscription(Image, topic, self.on_image, qos_profile_sensor_data)
         self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
@@ -167,36 +173,54 @@ class MppiReference(Node):
 
     def update_camera_corridor(self, message, pose, stamp_ns, received):
         try:
-            unet = self.mode == 'unet'
+            unet = self.mode in ('unet', 'local_road')
             if unet and message.encoding != 'mono8':
                 return
             image = self.bridge.imgmsg_to_cv2(message, desired_encoding='mono8' if unet else 'bgr8')
             if unet and (image.min() < 1 or image.max() > 5):
                 return
-            history = None
-            if self.corridor is not None:
-                if stamp_ns <= self.corridor.stamp_ns:
+            if self.mode == 'local_road':
+                if self.last_mask and stamp_ns <= self.last_mask[0]:
                     return
-                if self.corridor.usable(pose, stamp_ns, received, self.params['cache_timeout'],
-                                        self.params['cache_distance'], self.params['cache_remaining']):
-                    history = transform(self.corridor.route - pose[:2], (0., 0., -pose[2]))
+                self.last_mask = stamp_ns, received
+                result = self.road.update(image, self.camera_model(image), pose, stamp_ns, received)
+                if result is not None:
+                    self.corridor = Corridor(*result, pose, stamp_ns, received)
+                return
+            history = None
+            prior, anchor = self.corridor, self.pair_anchor
+            if prior is None and self.resume_hint is not None:
+                # A cancelled route can validate new paint, never supply a command.
+                prior, anchor = self.resume_hint
+            if prior is not None:
+                if stamp_ns <= prior.stamp_ns:
+                    return
+                if prior.usable(pose, stamp_ns, received, self.params['cache_timeout'],
+                                self.params['cache_distance'], self.params['cache_remaining']):
+                    history = transform(prior.route - pose[:2], (0., 0., -pose[2]))
+                else:
+                    self.resume_hint = None
             predicted = (None, None)
             if unet:
                 self.last_mask = stamp_ns, received
                 predicted = self.memory.predict(pose, stamp_ns, received)
                 self.boundaries = predicted
+            self.fragment_points = None
             result = self.camera_corridor(image, history)
+            if unet and self.fragment_points is not None:
+                confirmed = self.fragments.update(self.fragment_points, pose, stamp_ns, received)
         except (CvBridgeError, cv2.error, ValueError) as error:
             self.get_logger().warning(f'Invalid lane image: {error}', throttle_duration_sec=2.0)
             return
         inferred = result is None
         recovered = False
+        extended = False
         if not inferred:
             self.pair_anchor = (pose, stamp_ns)
             if unet:
                 self.memory.store(self.boundaries, pose, stamp_ns, received, result[1][:, 0].max())
-        elif self.pair_anchor is not None and history is not None:
-            origin, start = self.pair_anchor
+        elif anchor is not None and history is not None:
+            origin, start = anchor
             if (0 <= stamp_ns - start <= 30_000_000_000
                     and math.dist(origin[:2], pose[:2]) <= 2.):
                 if unet and self.boundaries.count(None) == 1:
@@ -206,24 +230,38 @@ class MppiReference(Node):
                         result = self.paired_corridor(*pair, history, margin=.045)
                         recovered = result is not None
                 if result is None:
-                    result = inferred_lane(*self.boundaries, self.params['lane_width'], self.corridor.route, pose)
+                    result = inferred_lane(*self.boundaries, self.params['lane_width'], prior.route, pose)
+                if (result is None and unet and self.fragment_points is not None
+                        and self.boundaries.count(None) == 1):
+                    pair = tuple(extend_edge(b, f) for b, f in zip(self.boundaries, confirmed))
+                    result = inferred_lane(*pair, self.params['lane_width'], prior.route, pose)
+                    extended = result is not None
         if result is not None:
+            if inferred:
+                self.pair_anchor = anchor
+            self.resume_hint = None
+            self.fragment_used = extended
             self.memory_used = recovered
             self.inferred = inferred
             route, polygon = result
             self.corridor = Corridor(transform(route, pose), transform(polygon, pose), pose, stamp_ns, received)
 
-    def camera_corridor(self, image, history=None):
+    def camera_model(self, image):
         height, width = image.shape[:2]
-        roi_top = int(0.43 * height)
-        roi = image[roi_top:int(0.84 * height)]
-        camera = CameraGround(
+        return CameraGround(
             width, height, (width / 2) / math.tan(self.params['camera_hfov'] / 2),
             self.params['camera_height'], self.params['camera_pitch'],
             self.params['camera_forward'], self.params['camera_lateral'],
         )
+
+    def camera_corridor(self, image, history=None):
+        height, width = image.shape[:2]
+        roi_top = int(0.43 * height)
+        roi = image[roi_top:int(0.84 * height)]
+        camera = MppiReference.camera_model(self, image)
         if image.ndim == 2:
             masks = [cv2.inRange(roi, label, label) for label in (3, 2)]
+            self.fragment_points = [paint_fragments(mask, roi_top, camera) for mask in masks]
         else:
             hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
             masks = [cv2.inRange(hsv, (15, 70, 130), (40, 255, 255)),
@@ -299,8 +337,12 @@ class MppiReference(Node):
         if now.nanoseconds <= 0 or now.nanoseconds < self.last_time_ns:
             self.corridor = self.odom = None
             self.pair_anchor = None
+            self.resume_hint = None
             self.memory.frames.clear()
+            self.fragments.frames.clear()
             self.last_mask = None
+            if self.mode == 'local_road':
+                self.road.reset()
             self.pending_images.clear()
             self.boundaries = (None, None)
             self.finished = False
@@ -324,13 +366,15 @@ class MppiReference(Node):
                 self.boundaries = (None, None)
             self.process_image(now.nanoseconds, steady)
             current = self.corridor
-            mask_stale = self.mode == 'unet' and (self.last_mask is None
+            mask_stale = self.mode in ('unet', 'local_road') and (self.last_mask is None
                     or now.nanoseconds - self.last_mask[0] > self.params['image_timeout'] * 1e9
                     or steady - self.last_mask[1] > self.params['image_timeout'])
             if mask_stale:
-                current = None
                 self.memory.frames.clear()
-                self.corridor = self.pair_anchor = None
+                self.fragments.frames.clear()
+                if current is not None:
+                    self.resume_hint = current, self.pair_anchor
+                current = self.corridor = self.pair_anchor = None
             if current is not None and current.usable(
                 pose, now.nanoseconds, steady, self.params['cache_timeout'],
                 self.params['cache_distance'], self.params['cache_remaining'],
@@ -339,8 +383,12 @@ class MppiReference(Node):
                 state = 'inferred_camera' if self.inferred else 'camera'
                 if self.mode == 'unet':
                     state = 'unet_memory' if self.memory_used else ('unet_inferred' if self.inferred else 'unet')
+                    if self.fragment_used:
+                        state = 'unet_fragments'
                 if now.nanoseconds - current.stamp_ns >= 250_000_000:
                     state = 'cached_camera'
+                if self.mode == 'local_road':
+                    state = 'unet_local'
             else:
                 route = polygon = None
                 state = 'mask_unavailable' if mask_stale else 'lane_lost'
@@ -450,7 +498,8 @@ class MppiReference(Node):
         self.goal = None
         self.cancel_sent = False
         if outcome.status == GoalStatus.STATUS_SUCCEEDED:
-            self.finished = self.mode == 'fixture'
+            if self.mode == 'fixture':
+                self.finished = True
         elif outcome.result.error_code:
             if outcome.result.error_code == self.action_type.Result.FAILED_TO_MAKE_PROGRESS:
                 self.blocked_since = self.get_clock().now().nanoseconds

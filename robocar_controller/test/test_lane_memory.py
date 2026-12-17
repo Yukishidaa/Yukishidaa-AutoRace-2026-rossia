@@ -3,7 +3,7 @@ import math
 import numpy as np
 
 from robocar_controller.lane_geometry import Boundary
-from robocar_controller.lane_memory import LaneMemory
+from robocar_controller.lane_memory import FragmentMemory, LaneMemory
 from robocar_controller.mppi_geometry import transform
 
 
@@ -47,7 +47,7 @@ def test_partial_mask_uses_only_original_observations_and_blank_does_not_refresh
     node = SimpleNamespace(
         params=dict(cache_timeout=1.4, cache_distance=.16, cache_remaining=.18, lane_width=.65),
         bridge=SimpleNamespace(imgmsg_to_cv2=lambda *a, **k: np.ones((8, 8), np.uint8)),
-        mode='unet', memory=LaneMemory(), corridor=None, pair_anchor=None,
+        mode='unet', memory=LaneMemory(), resume_hint=None, corridor=None, pair_anchor=None,
     )
     node.paired_corridor = lambda *a, **kw: MppiReference.paired_corridor(node, *a, **kw)
     msg = SimpleNamespace(encoding='mono8')
@@ -76,7 +76,7 @@ def test_stale_mask_cancels_follow_path_and_forbids_motion():
     now = Time(seconds=3)
     node = SimpleNamespace(
         get_clock=lambda: SimpleNamespace(now=lambda: now), last_time_ns=2_900_000_000,
-        action=Mock(), hold_pub=Mock(), blocked_since=None, mode='unet',
+        action=Mock(), hold_pub=Mock(), blocked_since=None, mode='unet', fragments=FragmentMemory(),
         odom=((0., 0., 0.), now.to_msg()), memory=LaneMemory(), pair_anchor=Mock(),
         process_image=Mock(), corridor=SimpleNamespace(stamp_ns=2_300_000_000),
         last_mask=(2_300_000_000, time.monotonic()), params=dict(image_timeout=.6, cache_timeout=1.4),
@@ -89,3 +89,58 @@ def test_stale_mask_cancels_follow_path_and_forbids_motion():
     assert node.publish_map.call_args.args[0] is None
     assert node.make_path.call_args.args[0] is None
     assert node.corridor is node.pair_anchor is None
+
+
+def test_fragments_require_fresh_same_color_support_after_rotation():
+    from robocar_controller.lane_memory import extend_edge
+
+    mem = FragmentMemory()
+    line = paint(.325)
+    pts = np.array([[1.03, .325], [1.06, .325], [1.09, .325]])
+    blank = np.empty((0, 2))
+    pose = (1., 2., math.pi / 2)
+    moved = (1., 2.04, math.pi / 2 + .05)
+    original = transform(transform(pts, moved) - pose[:2], (0., 0., -pose[2]))
+    first = mem.update((original, blank), pose, 1, 0.)
+    assert not len(first[0])
+    confirmed = mem.update((pts, pts), moved, 100000001, .1)
+    assert not len(confirmed[1])
+    extended = extend_edge(line, confirmed[0])
+    assert extended is not None and extended.far == 1.09
+    assert line.far < 1.
+    assert extend_edge(line, pts + [0., .1]) is None
+    assert extend_edge(line, pts + [.2, 0.]) is None
+    assert not len(mem.update((pts, blank), moved, 900000001, .9)[0])
+
+
+def test_fragments_do_not_survive_pose_jump_or_missing_live_points():
+    pts = np.array([[.4, -.31], [.46, -.32]])
+    blank = np.empty((0, 2))
+    mem = FragmentMemory()
+    mem.update((pts, blank), (0., 0., 0.), 1, 0.)
+    assert not len(mem.update((blank, blank), (0., 0., 0.), 2, .1)[0])
+    assert not len(mem.update((pts - [.2, 0.], blank), (.2, 0., 0.), 3, .2)[0])
+
+
+def test_resume_requires_live_edge_and_unexpired_hint():
+    from types import SimpleNamespace
+    from robocar_controller.mppi_reference import MppiReference
+    from robocar_controller.mppi_geometry import Corridor
+
+    pose = (0., 0., 0.)
+    route = paint(0.).samples - [.5, 0.]
+    prior = Corridor(route, None, pose, 100000000, .1)
+    msg = SimpleNamespace(encoding='mono8')
+    for age, edge, valid in [(.8, None, False), (1.6, paint(.325), False), (.8, paint(.325), True)]:
+        node = SimpleNamespace(
+            params=dict(cache_timeout=1.4, cache_distance=.16, cache_remaining=.18, lane_width=.65),
+            bridge=SimpleNamespace(imgmsg_to_cv2=lambda *a, **k: np.ones((8, 8), np.uint8)),
+            mode='unet', memory=LaneMemory(), corridor=None, pair_anchor=None,
+            resume_hint=(prior, (pose, 100000000)),
+        )
+        node.camera_corridor = lambda *_: setattr(node, 'boundaries', (edge, None))
+        MppiReference.update_camera_corridor(node, msg, pose, int((age + .1)*1e9), age + .1)
+        assert (node.corridor is not None) == valid
+        if valid:
+            assert node.corridor.stamp_ns > prior.stamp_ns
+            assert node.pair_anchor[1] == prior.stamp_ns

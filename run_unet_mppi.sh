@@ -4,6 +4,11 @@ set -eo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source /opt/ros/lyrical/setup.bash
 source install/local_setup.bash
+mode=${1:-unet}
+if [[ "$mode" != unet && "$mode" != local_road ]]; then
+    echo "Usage: $0 [unet|local_road]" >&2
+    exit 2
+fi
 python=recordings/.unet-env/bin/python
 model=mvp/road_unet_v2.pt
 if [[ ! -x "$python" || ! -r "$model" ]]; then
@@ -25,6 +30,6 @@ trap 'exit 143' TERM
 setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true &
 masks=$!
 setsid ros2 launch robocar_controller robocar_navigation.launch.py \
-    controller:=mppi reference_mode:=unet camera_timeout_s:=0.6 &
+    controller:=mppi reference_mode:="$mode" camera_timeout_s:=0.6 &
 nav=$!
 wait -n "$masks" "$nav"

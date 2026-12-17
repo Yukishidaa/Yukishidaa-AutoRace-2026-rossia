@@ -73,7 +73,7 @@ def generate_launch_description():
         DeclareLaunchArgument('start_with_gate_hold', default_value='false'),
         DeclareLaunchArgument('camera_timeout_s', default_value='0.4'),
         DeclareLaunchArgument('white_value_min', default_value='170'),
-        DeclareLaunchArgument('reference_mode', default_value='camera', choices=['camera', 'unet', 'fixture']),
+        DeclareLaunchArgument('reference_mode', default_value='camera', choices=['camera', 'unet', 'local_road', 'fixture']),
         DeclareLaunchArgument('fixture_route', default_value='[]', description='Test-only path in odom as JSON [[x,y],...]'),
         DeclareLaunchArgument('fixture_width', default_value='0.65'),
         DeclareLaunchArgument('params_file', default_value='', description='Override the bundled MPPI YAML'),

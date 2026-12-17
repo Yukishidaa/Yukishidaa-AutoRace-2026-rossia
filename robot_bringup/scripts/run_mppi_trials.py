@@ -272,7 +272,7 @@ def holds_zero_command(commands, now):
                 and all(abs(v) < 1e-4 and abs(w) < 1e-4 for _, v, w in recent))
 
 
-def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False, camera=False):
+def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_stop=False, camera=False, unet=None):
     folder = root / case.name
     folder.mkdir()
     world = folder / 'fixture.sdf'
@@ -295,7 +295,14 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
                                 f'gz_args:={rendering} "{world}"'], folder / 'gazebo.log'))
         nav = ['ros2', 'launch', 'robocar_controller', launch_name, 'controller:=mppi',
                'wait_for_green:=false']
-        if camera:
+        if unet:
+            root_dir = Path(__file__).resolve().parents[2]
+            processes.append(spawn([str(root_dir / 'recordings/.unet-env/bin/python'),
+                                    str(root_dir / 'robot_bringup/scripts/unet_masks.py'),
+                                    str(root_dir / 'mvp/road_unet_v2.pt'),
+                                    '--ros-args', '-p', 'use_sim_time:=true'], folder / 'unet.log'))
+            nav.extend([f'reference_mode:={unet}', 'camera_timeout_s:=0.6'])
+        elif camera:
             nav.extend(['reference_mode:=camera', 'white_value_min:=200', 'camera_timeout_s:=0.6'])
         else:
             nav.extend(['reference_mode:=fixture', f'fixture_route:={json.dumps(case.route)}',
@@ -322,7 +329,7 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
                 break
             if (not case.blocked or clear_time is not None) and math.dist(observer.truth[:2], case.route[-1]) <= 0.09:
                 # The camera controller sees a continuous road, with no fixture goal.
-                if camera or (observer.last_move is not None and observer.clock - observer.last_move >= 0.70):
+                if camera or unet or (observer.last_move is not None and observer.clock - observer.last_move >= 0.70):
                     outcome = 'resumed_and_passed' if clear_time is not None else 'passed'
                     break
             if (case.blocked and clear_time is None
@@ -369,7 +376,7 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         writer.writerows(observer.measured_poses)
     last_commands = [cmd for cmd in observer.commands if observer.clock - 2.0 <= cmd[0] <= observer.clock + 0.02]
     return {
-        'reference': 'camera' if camera else 'fixture', 'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
+        'reference': unet or ('camera' if camera else 'fixture'), 'case': case.name, 'outcome': outcome, 'sim_s': round(observer.clock, 3), 'wall_s': round(wall, 2),
         'final_truth': observer.truth, 'final_odom': observer.odom, 'scan_count': observer.scan_count,
         'move_time_sim_s': (round(observer.last_move - observer.first_move, 3)
                             if observer.first_move is not None else None),
@@ -397,15 +404,19 @@ def main():
     parser.add_argument('--suite', choices=('fixtures', 'roadwork'), default='fixtures')
     parser.add_argument('--case')
     parser.add_argument('--seed', type=int, help='Generate one reproducible roadwork layout')
-    parser.add_argument('--camera', action='store_true', help='Use camera boundaries in the roadwork suite')
+    perception = parser.add_mutually_exclusive_group()
+    perception.add_argument('--unet', action='store_const', const='unet', help='Use U-Net v2 masks on the marked road')
+    perception.add_argument('--local-road', dest='unet', action='store_const', const='local_road',
+                            help='Build a local road grid from U-Net v2 and odometry')
+    perception.add_argument('--camera', action='store_true', help='Use camera boundaries in the roadwork suite')
     parser.add_argument('--gui', action='store_true', help='Show each run in Gazebo')
     parser.add_argument('--clear-after-stop', action='store_true',
                         help='Remove the barrier after a verified stop and require the robot to reach the goal')
     parser.add_argument('--wall-limit', type=float, default=80.0)
     parser.add_argument('--params-file', type=Path)
     args = parser.parse_args()
-    if args.camera and args.suite != 'roadwork':
-        parser.error('--camera requires the marked roadwork suite')
+    if (args.camera or args.unet) and args.suite != 'roadwork':
+        parser.error('--camera, --unet or --local-road requires the marked roadwork suite')
     if args.seed is not None and (args.suite != 'roadwork' or args.seed < 0):
         parser.error('--seed requires --suite roadwork and a non-negative integer')
     scenario_list = roadwork_cases(args.seed) if args.suite == 'roadwork' else cases()
@@ -436,7 +447,7 @@ def main():
             if args.case is None or case.name == args.case:
                 print(f'Starting {case.name}', flush=True)
                 result = run(case, folder, args.wall_limit, footprint, folder / 'profile.yaml',
-                             args.gui, args.clear_after_stop, args.camera)
+                             args.gui, args.clear_after_stop, args.camera, args.unet)
                 results.append(result)
                 print(json.dumps(result), flush=True)
                 (folder / 'results.json').write_text(json.dumps(results, indent=2) + '\n')
