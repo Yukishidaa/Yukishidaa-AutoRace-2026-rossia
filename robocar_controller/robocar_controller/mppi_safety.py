@@ -20,6 +20,7 @@ from std_srvs.srv import SetBool
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, transform, yaw
+from .gate import CameraGate
 from .traffic_light import StartTrafficLight
 
 
@@ -45,6 +46,8 @@ class MppiMission(Node):
     def __init__(self):
         super().__init__('mppi_mission')
         self.wait_for_green = self.declare_parameter('wait_for_green', True).value
+        self.auto_gate = self.declare_parameter('auto_gate', False).value
+        self.camera_gate = CameraGate()
         self.holds = {
             'gate': self.declare_parameter('start_with_gate_hold', False).value,
             'mandatory_stop': False,
@@ -55,18 +58,27 @@ class MppiMission(Node):
         self.bridge = CvBridge()
         self.allowed = self.create_publisher(Bool, '/robocar/mppi/mission_allowed', 5)
         self.status = self.create_publisher(String, '/robocar/mppi/mission_status', 5)
-        if self.wait_for_green:
+        if self.wait_for_green or self.auto_gate:
             self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
         for name in self.holds:
             self.create_service(SetBool, f'~/hold_{name}', self.hold_callback(name))
         self.create_timer(0.10, self.publish_state, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
     def on_image(self, image):
-        age = (self.get_clock().now().nanoseconds - Time.from_msg(image.header.stamp).nanoseconds) * 1e-9
-        if self.traffic.green_latched or not 0 <= age < 0.40:
+        stamp = Time.from_msg(image.header.stamp).nanoseconds
+        age = (self.get_clock().now().nanoseconds - stamp) * 1e-9
+        check_light = self.wait_for_green and not self.traffic.green_latched
+        if not -.02 <= age < .40 or not (check_light or self.auto_gate):
             return
         try:
-            self.traffic.update(self.bridge.imgmsg_to_cv2(image, desired_encoding='bgr8'))
+            frame = self.bridge.imgmsg_to_cv2(image, desired_encoding='bgr8')
+            if check_light and age >= 0:
+                self.traffic.update(frame)
+            if self.auto_gate:
+                previous = self.camera_gate.hold
+                self.camera_gate.update(frame, stamp)
+                if self.camera_gate.hold != previous:
+                    self.publish_state()
         except CvBridgeError as error:
             self.get_logger().warning(str(error), throttle_duration_sec=2.0)
 
@@ -83,10 +95,16 @@ class MppiMission(Node):
         now = self.get_clock().now().nanoseconds
         if now < self.last_clock:
             self.traffic = StartTrafficLight()
+            self.camera_gate = CameraGate()
         self.last_clock = now
         reasons = [name for name, hold in self.holds.items() if hold]
         if self.wait_for_green and not self.traffic.green_latched:
             reasons.append(f'start_light:{self.traffic.color}')
+        if self.auto_gate:
+            if self.camera_gate.hold:
+                reasons.append('gate_camera')
+            if not self.camera_gate.last or now - self.camera_gate.last >= 400_000_000:
+                reasons.append('gate_camera_stale')
         if now <= 0:
             reasons.append('clock_unavailable')
         self.allowed.publish(Bool(data=not reasons))

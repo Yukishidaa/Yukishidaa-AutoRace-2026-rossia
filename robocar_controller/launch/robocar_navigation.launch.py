@@ -69,6 +69,7 @@ def selected_controller(context):
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
             'wait_for_green': wait,
+            'auto_gate': ParameterValue(LaunchConfiguration('auto_gate'), value_type=bool),
             'start_with_gate_hold': ParameterValue(LaunchConfiguration('start_with_gate_hold'), value_type=bool),
         }]),
     ]
@@ -79,6 +80,7 @@ def generate_launch_description():
         DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
+        DeclareLaunchArgument('auto_gate', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('start_with_gate_hold', default_value='false'),
         DeclareLaunchArgument('camera_timeout_s', default_value='0.4'),
         DeclareLaunchArgument('white_value_min', default_value='170'),
