@@ -76,7 +76,7 @@ def test_mission_holds_are_independent():
     from robocar_controller.mppi_safety import MppiMission
 
     mission = SimpleNamespace(
-        get_clock=Mock(), last_clock=0, holds={'gate': True}, auto_gate=True,
+        get_clock=Mock(), last_clock=0, holds={'gate': True}, auto_gate=True, auto_finish=False,
         wait_for_green=False, camera_gate=CameraGate(), allowed=Mock(), status=Mock(),
     )
     mission.get_clock().now.return_value.nanoseconds = 1_000_000_000

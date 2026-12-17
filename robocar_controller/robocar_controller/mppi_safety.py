@@ -20,6 +20,7 @@ from std_srvs.srv import SetBool
 from tf2_ros import Buffer, TransformException, TransformListener
 
 from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, transform, yaw
+from .finish import Finish
 from .gate import CameraGate
 from .traffic_light import StartTrafficLight
 
@@ -48,6 +49,9 @@ class MppiMission(Node):
         self.wait_for_green = self.declare_parameter('wait_for_green', True).value
         self.auto_gate = self.declare_parameter('auto_gate', False).value
         self.camera_gate = CameraGate()
+        self.auto_finish = self.declare_parameter('auto_finish', False).value
+        self.finish = Finish()
+        self.poses = deque(maxlen=50)
         self.holds = {
             'gate': self.declare_parameter('start_with_gate_hold', False).value,
             'mandatory_stop': False,
@@ -58,17 +62,37 @@ class MppiMission(Node):
         self.bridge = CvBridge()
         self.allowed = self.create_publisher(Bool, '/robocar/mppi/mission_allowed', 5)
         self.status = self.create_publisher(String, '/robocar/mppi/mission_status', 5)
-        if self.wait_for_green or self.auto_gate:
+        if self.auto_finish:
+            self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
+        if self.wait_for_green or self.auto_gate or self.auto_finish:
             self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
         for name in self.holds:
             self.create_service(SetBool, f'~/hold_{name}', self.hold_callback(name))
         self.create_timer(0.10, self.publish_state, clock=Clock(clock_type=ClockType.STEADY_TIME))
 
+    def on_odom(self, message):
+        stamp = Time.from_msg(message.header.stamp).nanoseconds
+        if message.header.frame_id != 'odom' or message.child_frame_id != 'base_footprint':
+            return
+        if self.poses and stamp <= self.poses[-1][0]:
+            return
+        pose = message.pose.pose
+        current = (pose.position.x, pose.position.y, yaw(pose.orientation))
+        if not all(map(math.isfinite, current)):
+            return
+        self.poses.append((stamp, current))
+        if not self.finish.done:
+            self.finish.advance(current)
+            if self.finish.done:
+                self.publish_state()
+                self.get_logger().info('Finish crossed, holding position')
+
     def on_image(self, image):
         stamp = Time.from_msg(image.header.stamp).nanoseconds
         age = (self.get_clock().now().nanoseconds - stamp) * 1e-9
         check_light = self.wait_for_green and not self.traffic.green_latched
-        if not -.02 <= age < .40 or not (check_light or self.auto_gate):
+        check_finish = self.auto_finish and self.finish.armed and self.finish.line is None
+        if not -.02 <= age < .40 or not (check_light or self.auto_gate or check_finish):
             return
         try:
             frame = self.bridge.imgmsg_to_cv2(image, desired_encoding='bgr8')
@@ -79,6 +103,12 @@ class MppiMission(Node):
                 self.camera_gate.update(frame, stamp)
                 if self.camera_gate.hold != previous:
                     self.publish_state()
+            if check_finish and self.poses:
+                when, pose = min(self.poses, key=lambda pair: abs(pair[0] - stamp))
+                if abs(when - stamp) <= 80_000_000:
+                    self.finish.observe(frame, stamp, pose)
+                    if self.finish.line is not None:
+                        self.get_logger().info('Finish stripe confirmed in odom')
         except CvBridgeError as error:
             self.get_logger().warning(str(error), throttle_duration_sec=2.0)
 
@@ -96,6 +126,8 @@ class MppiMission(Node):
         if now < self.last_clock:
             self.traffic = StartTrafficLight()
             self.camera_gate = CameraGate()
+            self.finish = Finish()
+            self.poses.clear()
         self.last_clock = now
         reasons = [name for name, hold in self.holds.items() if hold]
         if self.wait_for_green and not self.traffic.green_latched:
@@ -105,6 +137,8 @@ class MppiMission(Node):
                 reasons.append('gate_camera')
             if not self.camera_gate.last or now - self.camera_gate.last >= 400_000_000:
                 reasons.append('gate_camera_stale')
+        if self.auto_finish and self.finish.done:
+            reasons.append('finish_camera')
         if now <= 0:
             reasons.append('clock_unavailable')
         self.allowed.publish(Bool(data=not reasons))

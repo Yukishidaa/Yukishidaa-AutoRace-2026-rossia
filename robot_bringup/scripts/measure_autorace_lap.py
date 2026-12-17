@@ -31,10 +31,40 @@ def surface(visual):
     return image
 
 
+def finish_metrics(poses, hull, folder):
+    """Offline only. The mesh spans x=-1.458 to -1.386 at the finish."""
+    params = yaml.safe_load((ROOT / 'robot_description/config/robocar_params.yaml').read_text())
+    half_axle = params['wheel_separation'] / 2
+    start = np.searchsorted(poses[:, 0], poses[-1, 0] - 3., side="right")
+    tail = poses[max(0, start - 1):]
+    last = poses[-1, 1:]
+    angles = np.unwrap(tail[:, 3])
+    rear = transform(hull, last)[:, 0].min()
+    result = {
+        'axle_center_past_midline_m': float(last[0] + 1.422),
+        'axle_min_past_far_edge_m': float(last[0] - half_axle*abs(np.sin(last[2])) + 1.386),
+        'hull_min_past_far_edge_m': float(rear + 1.386),
+        'observation_s': float(tail[-1, 0] - tail[0, 0]),
+        'max_displacement_m': float(np.linalg.norm(tail[:, 1:3] - last[:2], axis=1).max()),
+        'max_yaw_change_rad': float(np.abs(angles - angles[-1]).max()),
+    }
+    log = folder / 'commands.log'
+    if log.exists() and log.stat().st_size:
+        commands = np.loadtxt(log, ndmin=2)
+        if commands.shape[1] != 3:
+            raise ValueError('Expected commands.log with sim_s, v and w')
+        window = commands[(commands[:, 0] >= tail[0, 0]) & (commands[:, 0] <= tail[-1, 0])]
+        result['commands'] = len(window)
+        result['nonzero_commands'] = int(np.any(window[:, 1:] != 0, axis=1).sum())
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folder', type=Path)
-    folder = parser.parse_args().folder
+    parser.add_argument('--finish', action='store_true', help='Measure final stop using last 3 s of poses')
+    args = parser.parse_args()
+    folder = args.folder
     poses = np.loadtxt(folder / 'truth.log')
     if (poses.ndim != 2 or poses.shape[1] != 4 or not np.isfinite(poses).all()
             or np.any(np.diff(poses[:, 0]) <= 0)):
@@ -98,6 +128,8 @@ def main():
     summary['max_sample_interval_s'] = float(np.diff(poses[:, 0]).max())
     summary['lap_s'] = None
     if len(finish):
+        if args.finish:
+            summary['finish_observation'] = finish_metrics(poses, hull, folder)
         summary['lap_s'] = float(poses[finish[0]+1, 0] - poses[np.argmax(distance > .005), 0])
     print(summary)
     (folder / 'geometry.json').write_text(json.dumps(summary, indent=2))

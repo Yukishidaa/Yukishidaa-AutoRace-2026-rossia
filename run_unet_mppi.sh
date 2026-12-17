@@ -7,7 +7,7 @@ source install/local_setup.bash
 mode=${1:-unet}
 profile=${2:-baseline}
 if [[ "$mode" != unet && "$mode" != local_road ]]; then
-    echo "Usage: $0 [unet|local_road] [baseline|cruise] [true|false]" >&2
+    echo "Usage: $0 [unet|local_road] [baseline|cruise] [auto_gate] [auto_finish]" >&2
     exit 2
 fi
 python=recordings/.unet-env/bin/python
@@ -31,6 +31,6 @@ trap 'exit 143' TERM
 setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true &
 masks=$!
 setsid ros2 launch robocar_controller robocar_navigation.launch.py \
-    controller:=mppi reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-false}" &
+    controller:=mppi reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-false}" auto_finish:="${4:-false}" &
 nav=$!
 wait -n "$masks" "$nav"
