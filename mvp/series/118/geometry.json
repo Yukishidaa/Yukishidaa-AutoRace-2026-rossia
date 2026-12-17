@@ -1,0 +1,20 @@
+{
+  "samples": 4069,
+  "outside_vertex_samples": 0,
+  "min_gap_m": {
+    "work_block_1": 0.045811202791846764,
+    "work_block_2": 0.04842393719645194,
+    "work_block_3": 0.049157689196156415
+  },
+  "distance_m": 19.536875799178084,
+  "last_pose": [
+    143.183,
+    -1.234841681934073,
+    -1.8267458897830235,
+    0.21754905182107453
+  ],
+  "outside_hull_samples": 0,
+  "block_source": "scene.json",
+  "max_sample_interval_s": 0.047999999999998266,
+  "lap_s": 138.534
+}
