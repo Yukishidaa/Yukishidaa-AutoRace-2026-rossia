@@ -1,0 +1,7 @@
+[controller_server-1] [INFO] [1797694389.178493966] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.014567 weights. Critic will collision check based on footprint cost.
+[mppi_guard-4] [INFO] [1797694413.254207942] [mppi_guard]: Guard: no_fresh_command
+[controller_server-1] [WARN] [1797694495.190544860] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694501.977039450] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694501.986259890] [controller_server]: Soft reset triggered by trajectory validator
+[mppi_guard-4] [INFO] [1797694585.053695065] [mppi_guard]: Guard: no_fresh_command
+[mppi_guard-4] [INFO] [1797694603.753657958] [mppi_guard]: Guard: no_fresh_command

@@ -1,0 +1,9 @@
+# Overlay on smooth. Score the entire prediction at the validator's sampling rate.
+controller_server:
+  ros__parameters:
+    MPPI:
+      vx_max: 0.16
+      wz_std: 0.46
+      retry_attempt_limit: 2
+      CostCritic:
+        trajectory_point_step: 1

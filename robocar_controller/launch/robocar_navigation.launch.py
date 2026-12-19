@@ -15,7 +15,7 @@ def selected_controller(context):
     share = Path(get_package_share_directory('robocar_controller'))
     enable_mppi = controller == 'mppi'
     profile = LaunchConfiguration('motion_profile').perform(context)
-    cruise = profile in ('cruise', 'smooth', 'steady')
+    cruise = profile in ('cruise', 'smooth', 'steady', 'flow')
     if cruise and (not enable_mppi or LaunchConfiguration('reference_mode').perform(context) != 'local_road'):
         raise RuntimeError('cruise requires MPPI with local_road')
     if cruise and LaunchConfiguration('params_file').perform(context):
@@ -37,8 +37,10 @@ def selected_controller(context):
         parameters = [params]
         if cruise:
             parameters.append(str(share / 'config' / 'cruise.yaml'))
-        if profile in ('smooth', 'steady'):
+        if profile in ('smooth', 'steady', 'flow'):
             parameters.append(str(share / 'config' / 'smooth.yaml'))
+        if profile == 'flow':
+            parameters.append(str(share / 'config' / 'flow.yaml'))
         nodes = [
             Node(package='nav2_controller', executable='controller_server', name='controller_server',
                  output='screen', parameters=parameters,
@@ -73,7 +75,8 @@ def selected_controller(context):
             'footprint': costmap['footprint'],
             'require_planning_hold': enable_mppi,
             'cruise': cruise,
-            'steady_motion': profile == 'steady',
+            'steady_motion': profile in ('steady', 'flow'),
+            'flow_motion': profile == 'flow',
             'max_linear': 0.18 if cruise else 0.12,
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
@@ -88,7 +91,7 @@ def selected_controller(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth', 'steady']),
+        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth', 'steady', 'flow']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('reliable_images', default_value='false', choices=['true', 'false']),

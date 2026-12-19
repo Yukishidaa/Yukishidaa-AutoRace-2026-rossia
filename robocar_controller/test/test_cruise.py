@@ -105,3 +105,38 @@ def test_steady_turn_keeps_curvature_and_brakes_immediately():
                                   None, None, None, None, None)
             assert v == pytest.approx(expected)
             assert w == pytest.approx(sign*v)
+
+
+def flow_guard(points=()):
+    node = guard_inputs()
+    node.params.update(flow_motion=True, steady_motion=True)
+    node.inputs['odom'][0].twist.twist.linear.x = .16
+    node.last_resolved_scan = lambda *_: (node.inputs['scan'][0], np.array(points).reshape(-1, 2))
+    return node
+
+
+def test_flow_side_clearance_and_forward_obstacle():
+    side = flow_guard([(.02, -.42)])
+    assert MppiGuard.check(side, 1_000_000_000, 1.) == (.16, 0., 'run')
+    assert MppiGuard.check(flow_guard([(.42, 0.)]), 1_000_000_000, 1.)[0] == .12
+    assert MppiGuard.check(flow_guard([(.14, 0.)]), 1_000_000_000, 1.)[2] == 'braking_obstacle'
+    side.inputs['command'][0].twist.angular.z = -.19
+    assert MppiGuard.check(side, 1_000_000_000, 1.)[0] == .12
+
+
+def test_flow_preview_and_priority():
+    node = flow_guard()
+    grid = node.inputs['corridor'][0]
+    cells = np.zeros((100, 100), dtype=np.int8)
+    cells[:, 70:] = 100
+    grid.data = cells.ravel().tolist()
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[0] == pytest.approx(.156)
+    node.inputs['command'][0].twist.linear.x = .05
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[0] == .05
+    node.inputs['command'][0].twist.linear.x = 0.
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'controller_zero')
+    node.inputs['command'][0].twist.linear.x = .16
+    node.inputs['mission'][0].data = False
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'mission_hold')
+    node.emergency = True
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'emergency_stop')

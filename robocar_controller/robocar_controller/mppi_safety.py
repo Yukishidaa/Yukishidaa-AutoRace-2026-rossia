@@ -50,6 +50,36 @@ _SIDE = np.arange(0., .501, .02)
 _SECTIONS = np.array([(x, sign*y) for x in _FORWARD for sign in (-1, 1) for y in _SIDE])
 
 
+def flow_command(v, w, actual, points, pose, grid, origin, resolution):
+    """Preview the straight-ahead road and shape only fresh MPPI requests."""
+    if v <= 0.:
+        return v, w
+    local = transform(points - pose[:2], (0., 0., -pose[2]))
+    distance = np.linalg.norm(local, axis=1)
+    # A distant lateral return should not slow a straight pass. Include all
+    # near returns, and the whole scan when steering. The brake uses all points.
+    if abs(w) < .08 and abs(actual[1]) < .08:
+        distance = distance[(distance < .32) | (np.abs(local[:, 1]) < .30)]
+    nearest = distance.min(initial=np.inf)
+    v, w = cruise_command(v, w, actual, nearest)
+    # Look ahead for the end of the straight free strip. This is a soft speed
+    # target only. Unknown or off-grid samples count as blocked.
+    cells = np.floor((transform(_PREVIEW, pose)-origin)/resolution).astype(int)
+    valid = ((cells >= 0) & (cells < grid.shape[::-1])).all(axis=1)
+    free = np.zeros(len(cells), dtype=bool)
+    free[valid] = grid[cells[valid, 1], cells[valid, 0]] == 0
+    clear = _PREVIEW[~free, 0].min(initial=.60)
+    target = .12 + .04 * np.clip((clear-.30)/.30, 0., 1.)
+    # Anticipate lateral acceleration using measured and requested yaw rate.
+    turn = max(abs(actual[1]), abs(w))
+    target = min(target, .16 - .04 * np.clip((turn-.06)/.14, 0., 1.))
+    limit = min(v, .16, max(target, actual[0]-.004), max(.025, actual[0]+.004))
+    return limit, w * (limit/v)
+
+
+_PREVIEW = _SECTIONS[np.abs(_SECTIONS[:, 1]) <= .14]
+
+
 def steady_command(v, w, actual, points, pose, grid, origin, resolution):
     """Only reduce fresh cruise requests. Braking and footprint checks follow."""
     if v <= 0.:
@@ -209,6 +239,7 @@ class MppiGuard(Node):
             'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
             'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
             'require_planning_hold': False, 'cruise': False, 'steady_motion': False,
+            'flow_motion': False,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
@@ -355,8 +386,11 @@ class MppiGuard(Node):
             return 0.0, 0.0, 'invalid_corridor'
         points = points[np.linalg.norm(points - pose[:2], axis=1) < 1.2]
         if self.params['cruise']:
-            nearest = np.linalg.norm(points - pose[:2], axis=1).min(initial=np.inf)
-            v, w = cruise_command(v, w, actual, nearest)
+            if self.params.get('flow_motion'):
+                v, w = flow_command(v, w, actual, points, pose, grid, origin, info.resolution)
+            else:
+                nearest = np.linalg.norm(points - pose[:2], axis=1).min(initial=np.inf)
+                v, w = cruise_command(v, w, actual, nearest)
             if self.params.get('steady_motion'):
                 v, w = steady_command(v, w, actual, points, pose, grid, origin, info.resolution)
         scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
