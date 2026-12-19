@@ -28,9 +28,13 @@ def stop_bar_distance(hsv):
         (_, _), (a, b), _ = cv2.minAreaRect(contour)
         if h > .27 * w or min(a, b) < .006 * height or cv2.contourArea(contour) < .63*a*b:
             continue
-        point = camera.project(width / 2, top + y + h / 2)
-        if point and point[0] <= .44:
-            return point[0]
+        row = top + y + h / 2
+        left = camera.project(x, row)
+        right = camera.project(x + w, row)
+        # Close to the lens even one cropped finish tile can span 19% of
+        # the image. Require a bar wider than two 53 mm tiles on the ground.
+        if left and right and left[0] <= .44 and left[1] - right[1] >= .14:
+            return left[0]
     return None
 
 

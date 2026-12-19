@@ -26,6 +26,7 @@ def selected_controller(context):
         costmap = yaml.safe_load(config)['local_costmap']['local_costmap']['ros__parameters']
     wait = ParameterValue(LaunchConfiguration('wait_for_green'), value_type=bool)
     sim = {'use_sim_time': True}
+    reliable = ParameterValue(LaunchConfiguration('reliable_images'), value_type=bool)
     candidate = '/robocar/mppi/candidate_cmd_vel'
     if enable_mppi:
         for package in ('nav2_controller', 'nav2_mppi_controller', 'nav2_lifecycle_manager', 'nav2_msgs'):
@@ -60,6 +61,7 @@ def selected_controller(context):
     return nodes + [
         Node(package='robocar_controller', executable='mppi_reference', output='screen', parameters=[sim, {
             'follow_path_enabled': enable_mppi,
+            'reliable_images': reliable,
             'reference_mode': LaunchConfiguration('reference_mode'),
             'fixture_route': ParameterValue(LaunchConfiguration('fixture_route'), value_type=str),
             'fixture_width': ParameterValue(LaunchConfiguration('fixture_width'), value_type=float),
@@ -75,6 +77,7 @@ def selected_controller(context):
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
             'wait_for_green': wait,
+            'reliable_images': reliable,
             'auto_gate': ParameterValue(LaunchConfiguration('auto_gate'), value_type=bool),
             'auto_finish': ParameterValue(LaunchConfiguration('auto_finish'), value_type=bool),
             'start_with_gate_hold': ParameterValue(LaunchConfiguration('start_with_gate_hold'), value_type=bool),
@@ -87,6 +90,7 @@ def generate_launch_description():
         DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
+        DeclareLaunchArgument('reliable_images', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('auto_gate', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('auto_finish', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('start_with_gate_hold', default_value='false'),

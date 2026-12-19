@@ -77,7 +77,7 @@ def test_stale_mask_cancels_follow_path_and_forbids_motion():
     node = SimpleNamespace(
         get_clock=lambda: SimpleNamespace(now=lambda: now), last_time_ns=2_900_000_000,
         action=Mock(), hold_pub=Mock(), blocked_since=None, mode='unet', fragments=FragmentMemory(),
-        odom=((0., 0., 0.), now.to_msg()), memory=LaneMemory(), pair_anchor=Mock(),
+        odometry=Mock(latest=Mock(return_value=(0., 0., 0.))), memory=LaneMemory(), pair_anchor=Mock(),
         process_image=Mock(), corridor=SimpleNamespace(stamp_ns=2_300_000_000),
         last_mask=(2_300_000_000, time.monotonic()), params=dict(image_timeout=.6, cache_timeout=1.4),
         publish_status=Mock(), publish_map=Mock(), make_path=Mock(), path_pub=Mock(),

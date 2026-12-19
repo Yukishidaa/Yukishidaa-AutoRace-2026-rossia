@@ -95,3 +95,14 @@ def test_mission_holds_are_independent():
     mission.get_clock().now.return_value.nanoseconds += 500_000_000
     MppiMission.publish_state(mission)
     assert not mission.allowed.publish.call_args.args[0].data
+
+
+def test_clipped_finish_tile_is_not_a_stop_bar():
+    image = frame()
+    image[447:, 235:405] = 220
+    gate = CameraGate()
+    gate.update(image, 1)
+    assert not gate.hold and not gate.approaching
+    image[447:, 50:590] = 220
+    gate.update(image, 2)
+    assert gate.hold

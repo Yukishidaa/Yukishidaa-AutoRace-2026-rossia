@@ -13,6 +13,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import Image
 import torch
 
+from robocar_controller.timed_samples import TimedSamples
 from train_road_unet import RoadUNet, NAMES, COLORS
 
 
@@ -23,7 +24,7 @@ def load_model(path):
         raise ValueError('Expected RoadUNet v2 labels and resolution')
     model = RoadUNet()
     model.load_state_dict(checkpoint['weights'])
-    return model.eval()
+    return model.eval().to(memory_format=torch.channels_last)
 
 
 @torch.inference_mode()
@@ -43,19 +44,35 @@ class Masks(Node):
         super().__init__('unet_masks')
         self.model = model
         self.bridge = CvBridge()
-        self.output = self.create_publisher(Image, '/unet/classes', qos_profile_sensor_data)
+        reliable = self.declare_parameter('reliable_images', False).value
+        qos = QoSProfile(depth=2) if reliable else qos_profile_sensor_data
+        self.output = self.create_publisher(Image, '/unet/classes', qos)
         self.debug = self.create_publisher(Image, '/unet/segmentation_debug', qos_profile_sensor_data)
-        self.create_subscription(Image, '/camera/image_raw', self.process,
-                                 QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
+        self.images = TimedSamples(3, .60)
+        self.last_clock = 0
+        self.create_timer(.01, self.process)
+        self.create_subscription(Image, '/camera/image_raw', self.receive,
+                                 qos if reliable else QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT))
 
-    def process(self, message):
-        stamp = Time.from_msg(message.header.stamp)
-        if not 0 <= (self.get_clock().now() - stamp).nanoseconds < 600_000_000:
-            return
+    def receive(self, message):
+        received = time.monotonic()
+        self.images.add(Time.from_msg(message.header.stamp).nanoseconds, received, (message, received))
+
+    def process(self):
+        now = self.get_clock().now().nanoseconds
+        if now < self.last_clock:
+            self.images.clear()
+        self.last_clock = now
         start = time.monotonic()
+        item = self.images.latest(now, start, consume=True)
+        if item is None:
+            return
+        message, received = item
+        stamp = Time.from_msg(message.header.stamp)
         image = self.bridge.imgmsg_to_cv2(message, desired_encoding='bgr8')
         mask = segment(self.model, image)
-        if not 0 <= (self.get_clock().now() - stamp).nanoseconds < 600_000_000:
+        if (time.monotonic() - received >= .60
+                or not 0 <= (self.get_clock().now() - stamp).nanoseconds < 600_000_000):
             return
         output = self.bridge.cv2_to_imgmsg(mask, encoding='mono8')
         output.header = message.header

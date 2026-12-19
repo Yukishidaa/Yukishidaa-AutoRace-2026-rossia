@@ -22,6 +22,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, transform, yaw
 from .finish import Finish
 from .gate import CameraGate
+from .timed_samples import TimedSamples
 from .traffic_light import StartTrafficLight
 
 
@@ -65,7 +66,11 @@ class MppiMission(Node):
         if self.auto_finish:
             self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
         if self.wait_for_green or self.auto_gate or self.auto_finish:
-            self.create_subscription(Image, '/camera/image_raw', self.on_image, qos_profile_sensor_data)
+            self.images = TimedSamples(3, .40)
+            reliable = self.declare_parameter('reliable_images', False).value
+            self.create_subscription(Image, '/camera/image_raw', self.on_image,
+                                     QoSProfile(depth=2) if reliable else qos_profile_sensor_data)
+            self.create_timer(.01, self.process_image)
         for name in self.holds:
             self.create_service(SetBool, f'~/hold_{name}', self.hold_callback(name))
         self.create_timer(0.10, self.publish_state, clock=Clock(clock_type=ClockType.STEADY_TIME))
@@ -88,15 +93,21 @@ class MppiMission(Node):
                 self.get_logger().info('Finish crossed, holding position')
 
     def on_image(self, image):
+        self.images.add(Time.from_msg(image.header.stamp).nanoseconds, time.monotonic(), image)
+        self.process_image()
+
+    def process_image(self):
+        image = self.images.latest(self.get_clock().now().nanoseconds, time.monotonic(), consume=True)
+        if image is None:
+            return
         stamp = Time.from_msg(image.header.stamp).nanoseconds
-        age = (self.get_clock().now().nanoseconds - stamp) * 1e-9
         check_light = self.wait_for_green and not self.traffic.green_latched
         check_finish = self.auto_finish and self.finish.armed and self.finish.line is None
-        if not -.02 <= age < .40 or not (check_light or self.auto_gate or check_finish):
+        if not (check_light or self.auto_gate or check_finish):
             return
         try:
             frame = self.bridge.imgmsg_to_cv2(image, desired_encoding='bgr8')
-            if check_light and age >= 0:
+            if check_light:
                 self.traffic.update(frame)
             if self.auto_gate:
                 previous = self.camera_gate.hold
@@ -128,6 +139,8 @@ class MppiMission(Node):
             self.camera_gate = CameraGate()
             self.finish = Finish()
             self.poses.clear()
+            if self.wait_for_green or self.auto_gate or self.auto_finish:
+                self.images.clear()
         self.last_clock = now
         reasons = [name for name, hold in self.holds.items() if hold]
         if self.wait_for_green and not self.traffic.green_latched:

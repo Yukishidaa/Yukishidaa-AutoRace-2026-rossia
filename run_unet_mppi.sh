@@ -28,9 +28,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true &
+setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true -p reliable_images:="${RELIABLE_IMAGES:-true}" &
 masks=$!
 setsid ros2 launch robocar_controller robocar_navigation.launch.py \
-    controller:=mppi reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-false}" auto_finish:="${4:-false}" &
+    controller:=mppi reliable_images:="${RELIABLE_IMAGES:-true}" reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-false}" auto_finish:="${4:-false}" &
 nav=$!
 wait -n "$masks" "$nav"

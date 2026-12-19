@@ -21,6 +21,7 @@ from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformException, TransformListener
 from action_msgs.msg import GoalStatus
 
+from .timed_samples import TimedSamples
 from .lane_memory import FragmentMemory, LaneMemory, extend_edge, paint_fragments
 from .mppi_lane import blind_center, inferred_lane
 from .lane_geometry import CameraGround, boundary_candidates, choose_boundary
@@ -68,7 +69,7 @@ class MppiReference(Node):
         self.last_mask = None
         self.pending_images = deque(maxlen=5)
         self.corridor = None
-        self.odom = None
+        self.odometry = TimedSamples(12, .30)
         self.mission_allowed = False
         self.mission_time = -math.inf
         self.finished = False
@@ -89,7 +90,9 @@ class MppiReference(Node):
         self.subscribe_image = None
         if self.mode != 'fixture':
             topic = '/unet/classes' if self.mode in ('unet', 'local_road') else '/camera/image_raw'
-            self.subscribe_image = self.create_subscription(Image, topic, self.on_image, qos_profile_sensor_data)
+            reliable = self.declare_parameter('reliable_images', False).value
+            qos = QoSProfile(depth=2) if reliable else qos_profile_sensor_data
+            self.subscribe_image = self.create_subscription(Image, topic, self.on_image, qos)
         self.create_subscription(Odometry, '/odom', self.on_odom, qos_profile_sensor_data)
         self.create_subscription(Bool, '/robocar/mppi/mission_allowed', self.on_mission, 5)
         self.path_pub = self.create_publisher(Path, '/robocar/mppi/reference_path', 5)
@@ -113,7 +116,8 @@ class MppiReference(Node):
     def on_odom(self, message):
         if message.header.frame_id == 'odom' and message.child_frame_id == 'base_footprint':
             pose = message.pose.pose
-            self.odom = (pose.position.x, pose.position.y, yaw(pose.orientation)), message.header.stamp
+            self.odometry.add(Time.from_msg(message.header.stamp).nanoseconds, time.monotonic(),
+                              (pose.position.x, pose.position.y, yaw(pose.orientation)))
 
     def on_mission(self, message):
         self.mission_allowed = message.data
@@ -335,7 +339,8 @@ class MppiReference(Node):
         now = self.get_clock().now()
         steady = time.monotonic()
         if now.nanoseconds <= 0 or now.nanoseconds < self.last_time_ns:
-            self.corridor = self.odom = None
+            self.corridor = None
+            self.odometry.clear()
             self.pair_anchor = None
             self.resume_hint = None
             self.memory.frames.clear()
@@ -353,11 +358,11 @@ class MppiReference(Node):
         self.last_time_ns = now.nanoseconds
         if self.action is not None:
             self.hold_pub.publish(Bool(data=self.blocked_since is not None))
-        if self.odom is None or not 0 <= (now.nanoseconds - Time.from_msg(self.odom[1]).nanoseconds) * 1e-9 <= 0.30:
+        pose = self.odometry.latest(now.nanoseconds, steady)
+        if pose is None:
             self.cancel_goal()
             self.publish_status('odom_unavailable')
             return
-        pose, _ = self.odom
         if not np.isfinite(pose).all():
             self.cancel_goal()
             return

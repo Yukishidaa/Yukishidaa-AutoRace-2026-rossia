@@ -35,7 +35,8 @@
   ros_type_name: "sensor_msgs/msg/Image"
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
-  qos_profile: SENSOR_DATA
+  # Default reliable delivery for fragmented RGB frames. Keep history short.
+  publisher_queue: 2
 - ros_topic_name: "/camera/camera_info"
   gz_topic_name: "/robocar/camera_info"
   ros_type_name: "sensor_msgs/msg/CameraInfo"
