@@ -7,7 +7,7 @@ source install/local_setup.bash
 mode=${1:-unet}
 profile=${2:-baseline}
 if [[ "$mode" != unet && "$mode" != local_road ]]; then
-    echo "Usage: $0 [unet|local_road] [baseline|cruise] [auto_gate] [auto_finish]" >&2
+    echo "Usage: $0 [unet|local_road] [baseline|cruise|smooth] [auto_gate] [auto_finish]" >&2
     exit 2
 fi
 python=recordings/.unet-env/bin/python

@@ -14,7 +14,8 @@ def selected_controller(context):
     controller = LaunchConfiguration('controller').perform(context)
     share = Path(get_package_share_directory('robocar_controller'))
     enable_mppi = controller == 'mppi'
-    cruise = LaunchConfiguration('motion_profile').perform(context) == 'cruise'
+    profile = LaunchConfiguration('motion_profile').perform(context)
+    cruise = profile in ('cruise', 'smooth')
     if cruise and (not enable_mppi or LaunchConfiguration('reference_mode').perform(context) != 'local_road'):
         raise RuntimeError('cruise requires MPPI with local_road')
     if cruise and LaunchConfiguration('params_file').perform(context):
@@ -32,9 +33,14 @@ def selected_controller(context):
                 get_package_prefix(package)
             except PackageNotFoundError as error:
                 raise RuntimeError(f'MPPI requires {package} from the ROS 2 Lyrical Nav2 packages') from error
+        parameters = [params]
+        if cruise:
+            parameters.append(str(share / 'config' / 'cruise.yaml'))
+        if profile == 'smooth':
+            parameters.append(str(share / 'config' / 'smooth.yaml'))
         nodes = [
             Node(package='nav2_controller', executable='controller_server', name='controller_server',
-                 output='screen', parameters=[params, str(share / 'config' / 'cruise.yaml')] if cruise else [params],
+                 output='screen', parameters=parameters,
                  remappings=[('cmd_vel', candidate)]),
             Node(package='nav2_lifecycle_manager', executable='lifecycle_manager', name='mppi_lifecycle',
                  output='screen', parameters=[sim, {'autostart': True, 'node_names': ['controller_server']}]),
@@ -78,7 +84,7 @@ def selected_controller(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise']),
+        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('auto_gate', default_value='false', choices=['true', 'false']),

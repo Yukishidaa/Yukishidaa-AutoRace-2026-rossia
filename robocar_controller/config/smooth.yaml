@@ -1,0 +1,5 @@
+# Narrow angular sampling on top of cruise. Preserve speed limits and collision checks.
+controller_server:
+  ros__parameters:
+    MPPI:
+      wz_std: 0.32
