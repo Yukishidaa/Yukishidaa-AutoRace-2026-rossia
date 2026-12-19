@@ -44,6 +44,49 @@ def cruise_command(v, w, actual, nearest):
     return v * scale, turn
 
 
+# Cross-sections in the robot frame, sampled on both sides of the axis.
+_FORWARD = np.arange(.15, .601, .05)
+_SIDE = np.arange(0., .501, .02)
+_SECTIONS = np.array([(x, sign*y) for x in _FORWARD for sign in (-1, 1) for y in _SIDE])
+
+
+def steady_command(v, w, actual, points, pose, grid, origin, resolution):
+    """Only reduce fresh cruise requests. Braking and footprint checks follow."""
+    if v <= 0.:
+        return v, w
+    # Limit speed recovery, never braking. Preserve the requested curvature.
+    if v > .12:
+        # On sustained turns approach a stable ceiling instead of accelerating
+        # on every small reduction of the requested curvature.
+        recovery = .002
+        if abs(actual[1]) > .14:
+            recovery = min(recovery, max(-.003, .135 - actual[0]))
+        limited = min(v, max(.12, actual[0] + recovery))
+        w *= limited/v
+        v = limited
+    if v < .10 or abs(w/v) >= .80 or abs(actual[1]) > .16:
+        return v, w
+    # Do not damp avoidance or steering into a bend.
+    local = transform(points - pose[:2], (0., 0., -pose[2]))
+    if np.any((local[:, 0] > -.22) & (local[:, 0] < .85) & (np.abs(local[:, 1]) < .30)):
+        return v, w
+    cells = np.floor((transform(_SECTIONS, pose) - origin) / resolution).astype(int)
+    if np.any(cells < 0) or np.any(cells >= grid.shape[::-1]):
+        return v, w
+    free = (grid[cells[:, 1], cells[:, 0]] == 0).reshape(len(_FORWARD), 2, -1)
+    sides = np.logical_and.accumulate(free, axis=2).sum(axis=2) * .02
+    if sides.min() < .18 or sides.max() >= .50 or np.ptp(sides, axis=0).max() > .08:
+        return v, w
+    offsets = (sides[:, 1] - sides[:, 0]) / 2
+    # Ignore an isolated rough edge, and preserve corrections back towards
+    # the centre when the projected axis starts drifting to one side.
+    offset = float(np.median(offsets))
+    error = abs(offset) if w * offset > 0 else 0.
+    gain = np.clip(max((abs(w/v)-.40)/.40, (error-.01)/.035,
+                       (abs(offset)-.045)/.025), 0., 1.)
+    return v, w * (.10 + .90 * gain)
+
+
 class MppiMission(Node):
     def __init__(self):
         super().__init__('mppi_mission')
@@ -165,7 +208,7 @@ class MppiGuard(Node):
             'footprint': '', 'padding': 0.012, 'scan_timeout': 0.40, 'data_timeout': 0.40,
             'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
             'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
-            'require_planning_hold': False, 'cruise': False,
+            'require_planning_hold': False, 'cruise': False, 'steady_motion': False,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
@@ -314,6 +357,8 @@ class MppiGuard(Node):
         if self.params['cruise']:
             nearest = np.linalg.norm(points - pose[:2], axis=1).min(initial=np.inf)
             v, w = cruise_command(v, w, actual, nearest)
+            if self.params.get('steady_motion'):
+                v, w = steady_command(v, w, actual, points, pose, grid, origin, info.resolution)
         scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
         delay = self.params['reaction_time'] + scan_age
         for linear, angular in (actual, (v, w)):

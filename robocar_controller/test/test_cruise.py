@@ -66,3 +66,42 @@ def test_guard_checks_current_braking_distance_after_cruise_reduction():
     assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'braking_obstacle')
     node.emergency = True
     assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'emergency_stop')
+
+
+def test_steady_damps_only_in_clear_corridor_and_limits_recovery():
+    from robocar_controller.mppi_safety import steady_command
+    grid = np.zeros((150, 150), dtype=np.int8)
+    grid[:59] = grid[92:] = 100
+
+    def shape(v, w, speed=.18, points=()):
+        return steady_command(v, w, (speed, 0.), np.array(points).reshape(-1, 2),
+                              np.zeros(3), grid, np.array([-1.5, -1.5]), .02)
+
+    assert shape(0., 0.) == (0., 0.)
+    assert shape(.08, .02) == (.08, .02)
+    assert shape(.18, .0, .13)[0] == pytest.approx(.132)
+    assert 0 < shape(.18, .04)[1] < .02
+    assert shape(.18, .04, points=[(.6, .05)]) == (.18, .04)
+    assert shape(.12, .21) == (.12, .21)
+    grid[80:, 95:] = 100
+    assert shape(.18, .04) == (.18, .04)
+
+
+def test_steady_keeps_emergency_and_stale_stop():
+    node = guard_inputs()
+    node.params['steady_motion'] = True
+    node.emergency = True
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'emergency_stop')
+    node.emergency = False
+    node.inputs['scan'] = node.inputs['scan'][0], .5
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'scan_stale')
+
+
+def test_steady_turn_keeps_curvature_and_brakes_immediately():
+    from robocar_controller.mppi_safety import steady_command
+    for sign in (-1, 1):
+        for request, expected in ((.17, .157), (.11, .11)):
+            v, w = steady_command(request, sign*request, (.16, sign*.17),
+                                  None, None, None, None, None)
+            assert v == pytest.approx(expected)
+            assert w == pytest.approx(sign*v)
