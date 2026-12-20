@@ -17,7 +17,8 @@ BLUE = "#7ebeff"
 def draw_episode(folder, episode, log, hull):
     with np.load(folder / f"episode-{episode:04}.npz") as rec:
         states = rec["states"]
-        block = rec["block"]
+        blocks = rec["blocks"] if "blocks" in rec else rec["block"][None, :]
+        block = blocks[0]
         start = rec["start"][:2]
         side = "слева" if int(rec["side"]) == 1 else "справа"
         goal = float(rec["goal"])
@@ -26,17 +27,33 @@ def draw_episode(folder, episode, log, hull):
         assert str(rec["result"]) == log[episode - 1]["result"]
     offset = log[episode - 1]["step"] - len(states)
 
+    scale = 666 / goal
+    pair = len(blocks) == 2
+
     def xy(p):
-        return np.rint((p - start) * [360, -360] + [130, 242]).astype(np.int32)
+        return np.rint((p - start) * [scale, -scale] + [130, 242]).astype(np.int32)
 
     base = Image.new("RGB", (900, 610), BG)
     p = ImageDraw.Draw(base)
-    label(p, (24, 18), "PPO   /   Объезд одного блока", 23, MINT, True)
+    label(
+        p,
+        (24, 18),
+        "PPO   /   Объезд двух блоков" if pair else "PPO   /   Объезд одного блока",
+        23,
+        MINT,
+        True,
+    )
     label(p, (875, 22), f"Попытка  {episode} / {len(log)}", 19, WHITE, True, "ra")
     label(
-        p, (24, 67), f"Блок {side}   •   расстояние на старте {block[0] - start[0]:.2f} м", 16, GRAY
+        p,
+        (24, 67),
+        f"Первый блок {side}   •   между центрами по ходу движения {blocks[1, 0] - block[0]:.2f} м"
+        if pair
+        else f"Блок {side}   •   расстояние на старте {block[0] - start[0]:.2f} м",
+        16,
+        GRAY,
     )
-    edge = round(width * 180)
+    edge = round(width * scale / 2)
     p.rectangle((20, 242 - edge, 880, 242 + edge), fill="#2b3b4c")
     for sign in (-1, 1):
         p.line((20, 242 + sign * edge, 880, 242 + sign * edge), fill=WHITE, width=4)
@@ -44,7 +61,7 @@ def draw_episode(folder, episode, log, hull):
         p.line((x, 242, x + 12, 242), fill="#6b849e", width=2)
     for k in range(16):
         for j in range(2):
-            x = 130 + round(360 * goal) + j * 9
+            x = 130 + round(scale * goal) + j * 9
             y0 = 242 - edge + int(k * edge / 8)
             y1 = 242 - edge + int((k + 1) * edge / 8)
             p.rectangle((x, y0, x + 9, y1), fill=WHITE if (j + k) % 2 else BG)
@@ -60,7 +77,8 @@ def draw_episode(folder, episode, log, hull):
         GRAY,
     )
     base = np.array(base)
-    cv2.fillConvexPoly(base, xy(transform(BOX, block)), (255, 123, 72), cv2.LINE_AA)
+    for block in blocks:
+        cv2.fillConvexPoly(base, xy(transform(BOX, block)), (255, 123, 72), cv2.LINE_AA)
     path = xy(states[:, :2])
     outcomes = np.array([r["result"] == "success" for r in log])
     ends = {
@@ -70,7 +88,7 @@ def draw_episode(folder, episode, log, hull):
         "outside": "Выезд",
         "collision": "Контакт",
     }
-    for i in [*range(0, len(states) - 1, 5), len(states) - 1]:
+    for i in [*range(0, len(states) - 1, 7 if pair else 5), len(states) - 1]:
         last = i == len(states) - 1
         x, y, a, v, w, brake = states[i]
         pose = (x, y, a)

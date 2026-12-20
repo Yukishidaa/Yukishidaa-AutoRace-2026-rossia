@@ -40,9 +40,9 @@ class Panel:
             690 / (np.ptp(e.route[:, 0]) + e.width),
             (354 if e.geometry else 422) / (np.ptp(e.route[:, 1]) + e.width),
         )
-        if e.layout == "single_random":
+        if e.layout in ("single_random", "pair_random"):
             self.center = e.at(e.start + e.goal / 2)[:2]
-            self.scale = 270
+            self.scale = 270 if e.layout == "single_random" else 220
         page = Image.new("RGB", (1100, 680), "#0a111c")
         p = ImageDraw.Draw(page)
         label(p, (25, 18), "AutoRace", 25, MINT, True)
@@ -82,7 +82,7 @@ class Panel:
             GRAY,
         )
         self.bg = np.array(page)
-        self.base = self.bg.copy() if e.layout == "single_random" else None
+        self.base = self.bg.copy() if e.layout in ("single_random", "pair_random") else None
         path = self.xy(e.route)
         # White outer edge, yellow inner edge, asphalt and dashed centreline.
         for color, pad in [((240, 244, 251), 0), ((43, 59, 76), -6)]:

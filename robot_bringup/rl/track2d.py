@@ -22,12 +22,14 @@ RAYS = np.column_stack((np.cos(PHI), np.sin(PHI)))
 BOX = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * [0.0425, 0.09]
 COURSES = ("oval", "single_s", "double_s")
 STAGES = ("straight", "turn", "blocks", "lap")
-LAYOUTS = ("single_random", "random", "original", "mirrored", "single", "blocked", "empty")
+RANDOM_BLOCKS = ("single_random", "pair_random")
+LAYOUTS = (*RANDOM_BLOCKS, "random", "original", "mirrored", "single", "blocked", "empty")
 
 
-def circuit(rng):
+def circuit(rng, extension=0.0):
     # Two tangential semicircles and a smooth chicane on the return straight.
     a, b = rng.uniform(1.15, 1.45), rng.uniform(0.65, 0.86)
+    a += extension
     x = np.linspace(-a, a, 120, endpoint=False)
     t = np.linspace(-np.pi / 2, np.pi / 2, 100, endpoint=False)
     bend = rng.uniform(-0.25, 0.25) * np.cos(np.pi * x / (2 * a)) ** 2
@@ -79,10 +81,11 @@ class Track2D(gym.Env):
         render_stride=1,
         course="oval",
         trace_dir=None,
+        tight_pair=False,
     ):
         super().__init__()
         if (
-            (layout == "single_random" and stage != "blocks")
+            (layout in RANDOM_BLOCKS and stage != "blocks")
             or course not in COURSES
             or (course != "oval" and (stage != "lap" or layout != "empty"))
             or stage not in STAGES
@@ -99,6 +102,9 @@ class Track2D(gym.Env):
         self.course = course
         self.render_stride = render_stride
         self.stage, self.layout, self.speed, self.max_steps = stage, layout, speed, max_steps
+        if tight_pair and layout != "pair_random":
+            raise ValueError("tight_pair requires pair_random")
+        self.pair_gap = (0.45, 0.70) if tight_pair else (0.72, 1.00)
         self.noise, self.render_mode, self.pace = noise, render_mode, pace
         self.observation_space = gym.spaces.Box(-1.0, 1.0, (232,), dtype=np.float32)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (2,), dtype=np.float32)
@@ -120,7 +126,7 @@ class Track2D(gym.Env):
         self.episode += 1
         self.geometry = {}
         if self.course == "oval":
-            self.route, a = circuit(rng)
+            self.route, a = circuit(rng, 0.40 if self.layout == "pair_random" else 0.0)
         else:
             self.route, self.geometry = technical_circuit(rng, self.course == "double_s")
             a = -self.route[0, 0]
@@ -143,17 +149,25 @@ class Track2D(gym.Env):
         self.goal = dict(
             straight=1.1, turn=self.length / 2 - 2 * a + 0.8, blocks=1.85, lap=self.length
         )[self.stage]
+        if self.layout == "pair_random":
+            self.goal = 2.55
         self.pose = self.at(self.start, rng.uniform(-0.018, 0.018))
         self.pose[2] += rng.uniform(-0.05, 0.05)
         self.blocks = []
         if self.stage in ("blocks", "lap") and self.layout != "empty":
-            if self.layout == "single_random":
+            if self.layout in RANDOM_BLOCKS:
                 self.side = int(rng.choice([-1, 1]))
-                block = self.at(
-                    self.start + rng.uniform(0.58, 0.98), self.side * rng.uniform(0.135, 0.195)
-                )
-                block[2] += rng.uniform(-0.12, 0.12)
-                self.blocks = [block]
+                distance = rng.uniform(0.58, 0.98)
+                for i in range(2 if self.layout == "pair_random" else 1):
+                    if i:
+                        distance += rng.uniform(*self.pair_gap)
+                    block = self.at(
+                        self.start + distance, self.side * (-1) ** i * rng.uniform(0.135, 0.195)
+                    )
+                    block[2] += rng.uniform(-0.12, 0.12)
+                    self.blocks.append(block)
+                self.back_edges = [transform(BOX, b)[:, 0].max() for b in self.blocks]
+                self.passed = 0
                 self.stalled = self.brakes = 0
                 self.cleared = False
                 self.record = []
@@ -253,19 +267,21 @@ class Track2D(gym.Env):
             self.reward -= 0.12
         if self.reason in ("blocked", "emergency_stop"):
             self.reward = 0.0
-        single = self.layout == "single_random"
-        if single:
-            block = self.blocks[0]
+        scored = self.layout in RANDOM_BLOCKS
+        if scored:
             self.brakes += int(self.reason.startswith("braking_"))
             self.stalled = self.stalled + 1 if self.reason.startswith("braking_") else 0
             # Simulator-only scoring. Penalize projected lateral overlap on approach.
+            index = min(self.passed, len(self.blocks) - 1)
+            block = self.blocks[index]
             dx = block[0] - self.pose[0]
             if -0.21 < dx < 0.55:
                 projected_y = self.pose[1] + max(0.0, dx) * math.sin(self.pose[2])
-                clearance = self.side * (block[1] - projected_y)
+                clearance = self.side * (-1) ** index * (block[1] - projected_y)
                 self.reward -= 0.14 * min(1.0, max(0.0, (0.24 - clearance) / 0.16))
-            if not self.cleared and hull[:, 0].min() > transform(BOX, block)[:, 0].max():
-                self.cleared = True
+            if not self.cleared and hull[:, 0].min() > self.back_edges[index]:
+                self.passed += 1
+                self.cleared = self.passed == len(self.blocks)
                 self.reward += 4.0
             if self.cleared:
                 self.reward -= 0.04 * min(1.0, abs(self.pose[1] - self.route[0, 1]) / 0.16)
@@ -281,7 +297,7 @@ class Track2D(gym.Env):
             for b in self.blocks
         ):
             self.reward, self.result = -10.0, "collision"
-        elif single and self.stalled >= 20:
+        elif scored and self.stalled >= 20:
             self.reward, self.result = -3.0, "stalled"
         elif self.best >= self.goal - 0.03:
             self.reward, self.result = 5.0, "success"
@@ -293,11 +309,13 @@ class Track2D(gym.Env):
         self.done = terminated or truncated
         if self.done:
             self.scores = (self.scores + [self.total])[-40:]
-            if single and self.trace_dir is not None:
+            if scored and self.trace_dir is not None:
                 np.savez_compressed(
                     self.trace_dir / f"episode-{self.episode:04}.npz",
                     states=self.record,
                     block=self.blocks[0],
+                    blocks=self.blocks,
+                    passed=self.passed,
                     start=self.at(self.start),
                     width=self.width,
                     goal=self.goal,

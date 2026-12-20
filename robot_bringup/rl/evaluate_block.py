@@ -1,4 +1,4 @@
-"""Frozen PPO, same unseen starts and one randomly offset block on either side."""
+"""Frozen PPO, same unseen starts and one or two randomly offset blocks."""
 
 import argparse
 from collections import Counter
@@ -8,11 +8,12 @@ from stable_baselines3 import PPO
 from track2d import Track2D
 
 
-def evaluate(model_path, count=20, first_seed=15000, gui=False):
+def evaluate(model_path, count=20, first_seed=15000, gui=False, pair=False, tight=False):
     model = PPO.load(model_path, device="cpu")
     env = Track2D(
         stage="blocks",
-        layout="single_random",
+        layout="pair_random" if pair else "single_random",
+        tight_pair=tight,
         max_steps=450,
         render_mode="human" if gui else None,
         pace=2,
@@ -39,6 +40,8 @@ def evaluate(model_path, count=20, first_seed=15000, gui=False):
                 seed=seed - 1,
                 side=side,
                 block=block.tolist(),
+                blocks=(env.blocks - init).tolist(),
+                passed=env.passed,
                 width=env.width,
                 result=env.result,
                 steps=env.count,
@@ -59,10 +62,14 @@ if __name__ == "__main__":
     parser.add_argument("--count", type=int, default=20)
     parser.add_argument("--seed", type=int, default=15000)
     parser.add_argument("--gui", action="store_true")
+    parser.add_argument("--pair", action="store_true")
+    parser.add_argument("--tight", action="store_true", help="Pair spacing 45–70 cm")
     args = parser.parse_args()
+    if args.tight and not args.pair:
+        parser.error("--tight requires --pair")
     if args.count < 1:
         parser.error("Use a positive count per side")
-    rows = evaluate(args.checkpoint, args.count, args.seed, args.gui)
+    rows = evaluate(args.checkpoint, args.count, args.seed, args.gui, args.pair, args.tight)
     args.output.write_text(json.dumps(rows, indent=2) + "\n")
     for side in ("left", "right"):
         part = [x for x in rows if x["side"] == side]

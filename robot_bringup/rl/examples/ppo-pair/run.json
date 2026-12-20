@@ -1,0 +1,15 @@
+{
+  "folder": "recordings/ppo-pair-01",
+  "train": true,
+  "sim": "2d",
+  "stage": "blocks",
+  "layout": "pair_random",
+  "speed": 0.12,
+  "seed": 321,
+  "steps": 30720,
+  "gui": false,
+  "pace": 4,
+  "render_stride": 1,
+  "resume": "robot_bringup/rl/examples/ppo-block/final.zip",
+  "domain": 87
+}

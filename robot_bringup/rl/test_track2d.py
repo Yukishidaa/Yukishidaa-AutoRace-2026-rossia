@@ -131,3 +131,46 @@ def test_block_stall_stops_and_records(tmp_path):
         assert np.all(data["states"][-20:, 3:5] == 0)
     env.reset(seed=117)
     assert env.stalled == env.brakes == 0 and not env.record
+
+
+def test_pair_random_mirrors_and_replays():
+    env = Track2D(stage="blocks", layout="pair_random")
+    sides = set()
+    for seed in range(50):
+        obs, _ = env.reset(seed=seed)
+        first, second = env.blocks
+        y = env.at(env.start)[1]
+        assert 0.70 < second[0] - first[0] < 1.02
+        assert 0.135 <= (first[1] - y) * env.side <= 0.195
+        assert 0.135 <= (y - second[1]) * env.side <= 0.195
+        sides.add(env.side)
+        assert np.array_equal(obs, env.reset(seed=seed)[0])
+        assert np.array_equal([first, second], env.blocks)
+    assert sides == {-1, 1}
+
+
+def test_pair_credits_each_block_once():
+    env = Track2D(stage="blocks", layout="pair_random")
+    env.reset(seed=23)
+    for i, edge in enumerate(env.back_edges):
+        env.pose[:] = (edge + 0.3, env.at(env.start)[1], 0)
+        env.observe()
+        env.step([0, 0])
+        assert env.reward > 3
+        env.step([0, 0])
+        assert env.reward < 1
+        assert env.passed == i + 1 and env.cleared == (i == 1)
+    env.reset(seed=23)
+    assert env.passed == 0 and not env.cleared
+
+
+def test_tight_pair_changes_only_spacing():
+    env = Track2D(stage="blocks", layout="pair_random", tight_pair=True)
+    normal = Track2D(stage="blocks", layout="pair_random")
+    for seed in range(10):
+        env.reset(seed=seed)
+        normal.reset(seed=seed)
+        first, second = env.blocks
+        assert np.array_equal(first, normal.blocks[0])
+        assert np.allclose(second[1:], normal.blocks[1][1:])
+        assert 0.43 < second[0] - first[0] < 0.72

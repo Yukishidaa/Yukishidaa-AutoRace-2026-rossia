@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import time
 import numpy as np
-from track2d import Track2D, STAGES, LAYOUTS, COURSES
+from track2d import RANDOM_BLOCKS, Track2D, STAGES, LAYOUTS, COURSES
 
 
 def follow(obs):
@@ -28,8 +28,8 @@ def main():
     args = parser.parse_args()
     if min(args.steps, args.episodes) < 1:
         parser.error("Use positive counts")
-    if args.layout == "single_random" and args.stage != "blocks":
-        parser.error("Use --stage blocks with --layout single_random")
+    if args.layout in RANDOM_BLOCKS and args.stage != "blocks":
+        parser.error("Use --stage blocks with random obstacle layouts")
     if args.course != "oval" and (args.stage != "lap" or args.layout != "empty"):
         parser.error("Use --stage lap --layout empty with technical courses")
     timed = args.mode != "show"
