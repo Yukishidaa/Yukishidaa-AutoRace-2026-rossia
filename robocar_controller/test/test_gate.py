@@ -106,3 +106,11 @@ def test_clipped_finish_tile_is_not_a_stop_bar():
     image[447:, 50:590] = 220
     gate.update(image, 2)
     assert gate.hold
+
+
+def test_fast_gate_stops_earlier(monkeypatch):
+    monkeypatch.setattr('robocar_controller.gate.stop_bar_distance', lambda hsv: .25)
+    normal, fast = CameraGate(), CameraGate(fast=True)
+    for gate in (normal, fast):
+        gate.update(frame(), 1)
+    assert fast.hold and not normal.hold

@@ -54,7 +54,9 @@ def raised_flag(hsv):
 
 
 class CameraGate:
-    def __init__(self):
+    def __init__(self, fast=False):
+        # Extra distance for 0.22 m/s, including camera latency and braking.
+        self.stop_range = .27 if fast else STOP_RANGE
         self.hold = False
         self.passing = False
         self.approaching = False
@@ -80,7 +82,7 @@ class CameraGate:
             if distance is not None:
                 self.approaching = True
             # Losing a previously seen line during approach also means stop.
-            if self.approaching and (distance is None or distance <= STOP_RANGE):
+            if self.approaching and (distance is None or distance <= self.stop_range):
                 self.hold = True
                 self.confirmations = 0
             return

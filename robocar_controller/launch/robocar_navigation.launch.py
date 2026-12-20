@@ -15,7 +15,7 @@ def selected_controller(context):
     share = Path(get_package_share_directory('robocar_controller'))
     enable_mppi = controller == 'mppi'
     profile = LaunchConfiguration('motion_profile').perform(context)
-    cruise = profile in ('cruise', 'smooth', 'steady', 'flow')
+    cruise = profile in ('cruise', 'smooth', 'steady', 'flow', 'fast')
     if cruise and (not enable_mppi or LaunchConfiguration('reference_mode').perform(context) != 'local_road'):
         raise RuntimeError('cruise requires MPPI with local_road')
     if cruise and LaunchConfiguration('params_file').perform(context):
@@ -37,10 +37,13 @@ def selected_controller(context):
         parameters = [params]
         if cruise:
             parameters.append(str(share / 'config' / 'cruise.yaml'))
-        if profile in ('smooth', 'steady', 'flow'):
+        if profile in ('smooth', 'steady', 'flow', 'fast'):
             parameters.append(str(share / 'config' / 'smooth.yaml'))
-        if profile == 'flow':
+        if profile in ('flow', 'fast'):
             parameters.append(str(share / 'config' / 'flow.yaml'))
+        if profile == 'fast':
+            parameters.append({'MPPI.vx_max': 0.22, 'MPPI.iteration_count': 2,
+                               'MPPI.vx_std': 0.08})
         nodes = [
             Node(package='nav2_controller', executable='controller_server', name='controller_server',
                  output='screen', parameters=parameters,
@@ -75,13 +78,15 @@ def selected_controller(context):
             'footprint': costmap['footprint'],
             'require_planning_hold': enable_mppi,
             'cruise': cruise,
-            'steady_motion': profile in ('steady', 'flow'),
-            'flow_motion': profile == 'flow',
-            'max_linear': 0.18 if cruise else 0.12,
+            'steady_motion': profile in ('steady', 'flow', 'fast'),
+            'flow_motion': profile in ('flow', 'fast'),
+            'fast_motion': profile == 'fast',
+            'max_linear': 0.22 if profile == 'fast' else (0.18 if cruise else 0.12),
         }]),
         Node(package='robocar_controller', executable='mppi_mission', output='screen', parameters=[sim, {
             'wait_for_green': wait,
             'reliable_images': reliable,
+            'fast_approach': profile == 'fast',
             'auto_gate': ParameterValue(LaunchConfiguration('auto_gate'), value_type=bool),
             'auto_finish': ParameterValue(LaunchConfiguration('auto_finish'), value_type=bool),
             'start_with_gate_hold': ParameterValue(LaunchConfiguration('start_with_gate_hold'), value_type=bool),
@@ -91,7 +96,7 @@ def selected_controller(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth', 'steady', 'flow']),
+        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth', 'steady', 'flow', 'fast']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('reliable_images', default_value='false', choices=['true', 'false']),

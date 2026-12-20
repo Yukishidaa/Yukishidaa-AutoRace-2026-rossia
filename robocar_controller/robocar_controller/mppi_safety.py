@@ -26,7 +26,7 @@ from .timed_samples import TimedSamples
 from .traffic_light import StartTrafficLight
 
 
-def cruise_command(v, w, actual, nearest):
+def cruise_command(v, w, actual, nearest, ceiling=.18, bend_limit=.12):
     """Shape only fresh motion requests, before the independent braking checks."""
     if v <= 0.:
         return v, w
@@ -34,7 +34,8 @@ def cruise_command(v, w, actual, nearest):
     # components together to preserve the controller's requested curvature.
     clearance = max(0., min(1., (nearest - .45) / .25))
     bend = max(0., min(1., (2. - abs(w/v)) / 1.25))
-    limit = min(.12 + .06 * min(clearance, bend), max(0., actual[0]) + .025)
+    limit = min(.12 + (ceiling-.12) * clearance,
+                bend_limit + (ceiling-bend_limit) * bend, max(0., actual[0]) + .025)
     scale = min(1., limit/v)
     turn = w * scale
     # Dampen increasing steering demands using measured yaw rate. A request
@@ -50,37 +51,64 @@ _SIDE = np.arange(0., .501, .02)
 _SECTIONS = np.array([(x, sign*y) for x in _FORWARD for sign in (-1, 1) for y in _SIDE])
 
 
-def flow_command(v, w, actual, points, pose, grid, origin, resolution):
+_PREVIEW = _SECTIONS[np.abs(_SECTIONS[:, 1]) <= .14]
+_ARC = _PREVIEW[_PREVIEW[:, 0] <= .36]
+
+
+def free_samples(samples, pose, grid, origin, resolution):
+    cells = np.floor((transform(samples, pose)-origin)/resolution).astype(int)
+    valid = ((cells >= 0) & (cells < grid.shape[::-1])).all(axis=1)
+    free = np.zeros(len(cells), dtype=bool)
+    free[valid] = grid[cells[valid, 1], cells[valid, 0]] == 0
+    return free
+
+
+def clear_bend_limit(curvature, pose, grid, origin, resolution):
+    """Only raise the speed preference if the proposed arc is inside the road."""
+    if abs(curvature) < .75 or abs(curvature) >= 3.:
+        return .12
+    distance, side = _ARC.T
+    theta = distance * curvature
+    radius = 1. / curvature
+    arc = np.column_stack(((radius-side)*np.sin(theta),
+                           radius-(radius-side)*np.cos(theta)))
+    if not free_samples(arc, pose, grid, origin, resolution).all():
+        return .12
+    return .12 + .04 * min(1., (3.-abs(curvature))/.8)
+
+
+def flow_command(v, w, actual, points, pose, grid, origin, resolution, peak=.16):
     """Preview the straight-ahead road and shape only fresh MPPI requests."""
     if v <= 0.:
         return v, w
     local = transform(points - pose[:2], (0., 0., -pose[2]))
     distance = np.linalg.norm(local, axis=1)
+    all_clear = distance.min(initial=np.inf) >= .65
     # A distant lateral return should not slow a straight pass. Include all
     # near returns, and the whole scan when steering. The brake uses all points.
     if abs(w) < .08 and abs(actual[1]) < .08:
         distance = distance[(distance < .32) | (np.abs(local[:, 1]) < .30)]
     nearest = distance.min(initial=np.inf)
-    v, w = cruise_command(v, w, actual, nearest)
+    bend_limit = .12
+    if peak > .16 and all_clear and v > .12:
+        bend_limit = clear_bend_limit(w/v, pose, grid, origin, resolution)
+    v, w = cruise_command(v, w, actual, nearest, max(.18, peak), bend_limit)
     # Look ahead for the end of the straight free strip. This is a soft speed
     # target only. Unknown or off-grid samples count as blocked.
-    cells = np.floor((transform(_PREVIEW, pose)-origin)/resolution).astype(int)
-    valid = ((cells >= 0) & (cells < grid.shape[::-1])).all(axis=1)
-    free = np.zeros(len(cells), dtype=bool)
-    free[valid] = grid[cells[valid, 1], cells[valid, 0]] == 0
+    free = free_samples(_PREVIEW, pose, grid, origin, resolution)
     clear = _PREVIEW[~free, 0].min(initial=.60)
-    target = .12 + .04 * np.clip((clear-.30)/.30, 0., 1.)
+    target = .12 + (peak-.12) * np.clip((clear-.30)/.30, 0., 1.)
     # Anticipate lateral acceleration using measured and requested yaw rate.
     turn = max(abs(actual[1]), abs(w))
-    target = min(target, .16 - .04 * np.clip((turn-.06)/.14, 0., 1.))
-    limit = min(v, .16, max(target, actual[0]-.004), max(.025, actual[0]+.004))
+    target = min(target, peak - (peak-.12) * np.clip((turn-.06)/.14, 0., 1.))
+    target = max(target, bend_limit)
+    # Extra acceleration is reserved for a clear, straight approach.
+    recovery = .008 if peak > .16 and nearest >= .70 and target >= .18 else .004
+    limit = min(v, peak, max(target, actual[0]-.004), max(.025, actual[0]+recovery))
     return limit, w * (limit/v)
 
 
-_PREVIEW = _SECTIONS[np.abs(_SECTIONS[:, 1]) <= .14]
-
-
-def steady_command(v, w, actual, points, pose, grid, origin, resolution):
+def steady_command(v, w, actual, points, pose, grid, origin, resolution, fast=False):
     """Only reduce fresh cruise requests. Braking and footprint checks follow."""
     if v <= 0.:
         return v, w
@@ -88,8 +116,8 @@ def steady_command(v, w, actual, points, pose, grid, origin, resolution):
     if v > .12:
         # On sustained turns approach a stable ceiling instead of accelerating
         # on every small reduction of the requested curvature.
-        recovery = .002
-        if abs(actual[1]) > .14:
+        recovery = .008 if fast else .002
+        if abs(actual[1]) > .14 and not fast:
             recovery = min(recovery, max(-.003, .135 - actual[0]))
         limited = min(v, max(.12, actual[0] + recovery))
         w *= limited/v
@@ -122,7 +150,8 @@ class MppiMission(Node):
         super().__init__('mppi_mission')
         self.wait_for_green = self.declare_parameter('wait_for_green', True).value
         self.auto_gate = self.declare_parameter('auto_gate', False).value
-        self.camera_gate = CameraGate()
+        self.fast_approach = self.declare_parameter('fast_approach', False).value
+        self.camera_gate = CameraGate(self.fast_approach)
         self.auto_finish = self.declare_parameter('auto_finish', False).value
         self.finish = Finish()
         self.poses = deque(maxlen=50)
@@ -209,7 +238,7 @@ class MppiMission(Node):
         now = self.get_clock().now().nanoseconds
         if now < self.last_clock:
             self.traffic = StartTrafficLight()
-            self.camera_gate = CameraGate()
+            self.camera_gate = CameraGate(self.fast_approach)
             self.finish = Finish()
             self.poses.clear()
             if self.wait_for_green or self.auto_gate or self.auto_finish:
@@ -239,7 +268,7 @@ class MppiGuard(Node):
             'command_timeout': 0.25, 'max_linear': 0.12, 'max_angular': 0.80,
             'linear_brake': 0.25, 'angular_brake': 1.60, 'reaction_time': 0.13,
             'require_planning_hold': False, 'cruise': False, 'steady_motion': False,
-            'flow_motion': False,
+            'flow_motion': False, 'fast_motion': False,
         }
         self.params = {key: self.declare_parameter(key, value).value for key, value in defaults.items()}
         footprint = np.asarray(json.loads(self.params['footprint']), dtype=float)
@@ -387,12 +416,14 @@ class MppiGuard(Node):
         points = points[np.linalg.norm(points - pose[:2], axis=1) < 1.2]
         if self.params['cruise']:
             if self.params.get('flow_motion'):
-                v, w = flow_command(v, w, actual, points, pose, grid, origin, info.resolution)
+                peak = self.params['max_linear'] if self.params.get('fast_motion') else .16
+                v, w = flow_command(v, w, actual, points, pose, grid, origin, info.resolution, peak)
             else:
                 nearest = np.linalg.norm(points - pose[:2], axis=1).min(initial=np.inf)
                 v, w = cruise_command(v, w, actual, nearest)
             if self.params.get('steady_motion'):
-                v, w = steady_command(v, w, actual, points, pose, grid, origin, info.resolution)
+                v, w = steady_command(v, w, actual, points, pose, grid, origin, info.resolution,
+                                      fast=self.params.get('fast_motion', False))
         scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
         delay = self.params['reaction_time'] + scan_age
         for linear, angular in (actual, (v, w)):

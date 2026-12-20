@@ -17,7 +17,7 @@ setup(
     zip_safe=True,
     maintainer='AutoRace team',
     maintainer_email='student@example.com',
-    description='Baseline camera lane follower and safety stop for AutoRace 2026.',
+    description='AutoRace 2026 navigation with Pure Pursuit, Nav2 MPPI, camera missions and braking guard.',
     license='Apache-2.0',
     entry_points={
         'console_scripts': [

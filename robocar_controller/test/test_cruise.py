@@ -140,3 +140,62 @@ def test_flow_preview_and_priority():
     assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'mission_hold')
     node.emergency = True
     assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'emergency_stop')
+
+
+def test_fast_only_accelerates_on_clear_road_and_checks_longer_braking_path():
+    node = flow_guard()
+    node.params.update(max_linear=.22, fast_motion=True)
+    node.inputs['command'][0].twist.linear.x = .22
+    node.inputs['odom'][0].twist.twist.linear.x = .22
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (.22, 0., 'run')
+    node.last_resolved_scan = lambda *_: (node.inputs['scan'][0], np.array([[.4, 0.]]))
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[0] == .12
+    node.last_resolved_scan = lambda *_: (node.inputs['scan'][0], np.array([[.20, 0.]]))
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[2] == 'braking_obstacle'
+
+
+def test_fast_recovery_only_on_open_road():
+    node = flow_guard()
+    node.params.update(max_linear=.22, fast_motion=True)
+    node.inputs['command'][0].twist.linear.x = .22
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[0] == pytest.approx(.168)
+    node.last_resolved_scan = lambda *_: (node.inputs['scan'][0], np.array([[.64, 0.]]))
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[0] == pytest.approx(.164)
+    node.inputs['command'][0].twist.linear.x = 0.
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'controller_zero')
+
+
+@pytest.mark.parametrize('key', ['command', 'scan', 'odom', 'corridor', 'mission', 'planning_hold'])
+def test_fast_obeys_stale_inputs_at_speed(key):
+    node = flow_guard()
+    node.params.update(max_linear=.22, fast_motion=True)
+    node.inputs['command'][0].twist.linear.x = .22
+    node.inputs['odom'][0].twist.twist.linear.x = .22
+    node.inputs[key] = node.inputs[key][0], .5
+    assert MppiGuard.check(node, 1_000_000_000, 1.)[:2] == (0., 0.)
+
+
+def test_fast_low_request_and_emergency_take_priority():
+    node = flow_guard()
+    node.params.update(max_linear=.22, fast_motion=True)
+    node.inputs['command'][0].twist.linear.x = .06
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (.06, 0., 'run')
+    node.emergency = True
+    assert MppiGuard.check(node, 1_000_000_000, 1.) == (0., 0., 'emergency_stop')
+
+
+@pytest.mark.parametrize('sign', [-1., 1.])
+def test_fast_bend_uses_both_road_and_lidar(sign):
+    from robocar_controller.mppi_safety import flow_command
+    grid = np.zeros((100, 100), dtype=np.int8)
+
+    def bend(points=(), curvature=2.):
+        return flow_command(.20, sign*curvature*.20, (.16, sign*.32),
+                            np.array(points).reshape(-1, 2), np.zeros(3), grid,
+                            np.array([-1., -1.]), .02, peak=.22)[0]
+
+    assert bend() == pytest.approx(.16)
+    assert bend([(.30, .30)]) == pytest.approx(.12)
+    assert bend(curvature=3.1) == pytest.approx(.12)
+    grid[:, 60:] = -1
+    assert bend() == pytest.approx(.12)
