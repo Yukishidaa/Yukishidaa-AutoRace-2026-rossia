@@ -1,24 +1,32 @@
-# AutoRace 2026 · Базовый автопилот
+# AutoRace 2026 · U-Net v2 и Nav2 MPPI
 
-## Запуск экспериментального U-Net MVP для команды
+Рабочая ветка `codex/neural-navigation` для ROS 2 Lyrical и Gazebo Jetty. Робот строит локальную карту по передней камере и одометрии, использует лидар для объезда и торможения, ждёт зелёного, останавливается у закрытого шлагбаума и за финишем. Геометрия мира доступна только стенду испытаний. Парковка и отдельная зона обязательного торможения ещё требуют реализации. Проверки на Orange Pi и физическом роботе впереди.
 
-Эта инструкция относится к ветке `codex/neural-navigation` и запуску **в Gazebo на Linux**, а не на Orange Pi. Модель сегментирует разметку, а существующий контроллер использует её для движения. Это прототип: качество границ на поворотах и безопасность полного заезда ещё требуют проверки. Не запускайте одновременно другой контроллер движения.
+[Задачи команды](TEAM_TASKS.md) · [Устройство системы](ARCHITECTURE.md) · [Параметры контроллера](robocar_controller/README.md) · [Журнал заездов](EXPERIMENTS.md) · [План](ROADMAP.md)
+
+### Измерения в Gazebo
+
+В двух полных заездах `fast` прошёл штатную сцену за 123,56 с и зеркальную за 123,12 с. У `flow` контрольный круг занял 147,85 с. Профиль `fast` сильнее меняет скорость. На произвольных расстановках он пока не проверен. [Сравнение скорости](mvp/series/146/speed.png) · [штатный круг](mvp/series/146/lap.png) · [зеркальный круг](mvp/series/148/lap.png).
+
+## Установка на другом компьютере
 
 На компьютере должны быть заранее установлены ROS 2 Lyrical, совместимый Gazebo Jetty с ROS-интеграцией, RViz, `rosdep`, `colcon`, Python и `python3-venv`. Нужны графический рабочий стол и доступ к GitHub; при закрытом репозитории сначала настройте доступ команды. Официальные инструкции: [ROS 2 Lyrical](https://docs.ros.org/en/lyrical/Installation.html), [интеграция ROS и Gazebo](https://gazebosim.org/docs/jetty/ros_installation/). Инициализируйте `rosdep`, если это ещё не сделано в системе.
 
-Клонируйте репозиторий **непосредственно в корень отдельного workspace**: `run_unet.sh` ожидает `install/` рядом со скриптом. Веса v2 находятся в репозитории, отдельное обучение не требуется.
+Клонируйте репозиторий **непосредственно в корень отдельного workspace**: `run_unet_mppi.sh` ожидает `install/` рядом со скриптом. Веса v2 находятся в репозитории, отдельное обучение не требуется.
 
 ```bash
 git clone --branch codex/neural-navigation https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git autorace-neural
 cd autorace-neural
 source /opt/ros/lyrical/setup.bash
+sudo apt update
+sudo apt install ros-lyrical-nav2-controller ros-lyrical-nav2-mppi-controller ros-lyrical-nav2-lifecycle-manager
 rosdep update
 rosdep install --from-paths robot_description robot_bringup referee_console robocar_controller --ignore-src -r -y
-colcon build --symlink-install
+colcon build
 source install/setup.bash
 ```
 
-Создайте окружение модели, используя системный Python той же версии, что и у установленного ROS. Доступ к системным пакетам нужен для `rclpy`, OpenCV и остальных зависимостей ROS. Ниже установлена CPU-версия PyTorch; скачивание требует интернета и свободного места.
+Создайте окружение модели, используя системный Python той же версии, что и у установленного ROS. Доступ к системным пакетам нужен для `rclpy`, OpenCV и остальных зависимостей ROS. Ниже установлена CPU-версия PyTorch. Скачивание требует интернета и свободного места.
 
 ```bash
 mkdir -p recordings
@@ -29,73 +37,59 @@ recordings/.unet-env/bin/python -c 'import torch, cv2, numpy, rclpy; print("torc
 
 Если `venv` или `pip` отсутствуют, установите соответствующие системные пакеты Python и повторите шаг. Если импорт `rclpy` не работает, проверьте, что в этом терминале подключены ROS и `install/setup.bash` и что версия Python совпадает с версией ROS. Набор команд описывает текущую конфигурацию проекта; на чистом компьютере он пока отдельно не проверялся.
 
-Из корня репозитория запустите симуляцию и контроллер:
+Если `ros2 pkg prefix nav2_mppi_controller` не находит пакет, проверьте установку Nav2. Для ноутбука с локальной распаковкой см. [настройку окружения](robocar_controller/README.md).
+
+## Полный заезд в Gazebo
+
+Выполняйте команды из корня проекта. Во всех терминалах подключите одно и то же окружение.
 
 ```bash
-./run_unet.sh
+source /opt/ros/lyrical/setup.bash
+source install/local_setup.bash
 ```
 
-В другом терминале из того же каталога запустите управление трассой:
+**Терминал 1.** Дождитесь появления робота на стартовой прямой.
 
 ```bash
-./control_track.sh
+ros2 launch robot_bringup autorace_2026.launch.py rviz:=false reduce_clock:=true
 ```
 
-Подтвердите запуск цикла светофора клавишей Enter. Движение начинается после зелёного сигнала. Скрипт управления также предложит открыть шлагбаум; это не подтверждает автоматическое прохождение всех элементов трассы. Остановить запуск можно через Ctrl+C в первом терминале. Перед повторным запуском закройте предыдущую симуляцию.
-
-Скрипт предпочитает локальные веса `recordings/road-unet-v2-yellow/road_unet.pt`, если они существуют; иначе использует сохранённый в Git `mvp/road_unet_v2.pt`. Записи заездов, датасеты и виртуальное окружение в репозиторий не входят. Состояние MVP и дальнейшие задачи описаны в [mvp/FUTURE_WORK.md](mvp/FUTURE_WORK.md).
-
----
-
-Ветка `base` содержит автономный контроллер поверх симулятора AutoRace 2026. В нашем прогоне робот дождался зелёного сигнала, проехал неровности и зигзаг, объехал три блока стройки и дошёл до шлагбаума. Это сохранённая базовая версия для дальнейшей работы; исходная ветка `competition` не менялась.
-
-**[Подробный README контроллера: устройство, параметры, отладка и ограничения](robocar_controller/README.md).**
-
-## Что уже работает
-
-- Ведение по жёлтой и белой разметке методом Pure Pursuit.
-- Объезд трёх чередующихся блоков: камера замечает оранжевый блок, лидар уточняет его положение, а цель Pure Pursuit смещается внутри полосы.
-- Ожидание зелёного сигнала бортовой камерой по флагу `wait_for_green:=true`.
-- Остановка при устаревших данных камеры или лидара, потере разметки и близком препятствии.
-- Отладочное изображение `/lane/debug_image`, камера с сопровождением робота в Gazebo и панель камеры в RViz.
-
-Пока не реализованы остановка в зоне торможения, парковка, реакция на шлагбаум и остановка после финиша. Результат выше получен в симуляции; физический робот ещё требует проверки и калибровки.
-
-## Быстрый запуск автопилота
-
-После сборки workspace полный заезд со светофором запускается **одной командой** из корня репозитория:
+**Терминал 2.** Выберите один профиль. Для первого заезда рекомендуем `flow` (до 16 см/с). Для эксперимента на свободных участках замените `flow` на `fast` (до 22 см/с). Оба флага `true` включают автоматические реакции на шлагбаум и финиш.
 
 ```bash
-./run_autorace.sh
+./run_unet_mppi.sh local_road flow true true
 ```
 
-Скрипт сам подключает ROS, запускает Gazebo и RViz, ждёт появления робота и запускает контроллер с `camera_timeout_s:=0.6` и `wait_for_green:=true`. Светофор и шлагбаум он не переключает. В новом мире изначально горит красный. Для управления трассой откройте второй терминал в корне репозитория и запустите:
+**Терминал 3.** После активации контроллера и сообщения `Reference: unet_local` переключите светофор. Вторую команду выполните отдельно, когда робот остановится у закрытого шлагбаума. Это действия судьи в симуляторе.
 
 ```bash
-./control_track.sh
+ros2 run referee_console sim_track_control light green
 ```
-
-На каждый вопрос ответьте `y` или `n`; Enter означает `y`. Скрипт предложит запустить цикл светофора, затем будет ждать вашей команды открыть шлагбаум. Через 15 секунд после открытия он закроет его автоматически. Время можно изменить, например: `./control_track.sh 25`. Оба скрипта сами подключают ROS workspace. Остановить заезд и закрыть процессы первого скрипта можно через Ctrl+C. Для нового заезда запустите `./run_autorace.sh` снова. Если симуляция уже работает, сначала остановите её.
-
-Чтобы записать заезд, запустите `./run_autorace.sh --record`. Дождитесь сообщения `Controller is running` перед переключением светофора. Скрипт сохраняет камеру, отладочное изображение, лидар, IMU, одометрию и команды движения в `recordings/autorace_ДАТА_ВРЕМЯ/`. После `Ctrl+C` дождитесь сообщения `Saved recording` с путём к записи.
-
-Ручной запуск и отладка отдельных компонентов описаны ниже.
-
-После [сборки workspace](#сборка-и-запуск-ros-2-lyrical--gazebo-jetty) откройте отдельные терминалы. В **каждом** выполните `source /opt/ros/lyrical/setup.bash` и `source install/setup.bash` из корня workspace.
-
-Первый терминал — симулятор:
 
 ```bash
-ros2 launch robot_bringup autorace_2026.launch.py
+ros2 run referee_console sim_track_control gate open
 ```
 
-Второй — контроллер для отладки проезда без ожидания светофора:
+**Окно локальной карты** можно открыть в четвёртом терминале.
 
 ```bash
-ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
+python3 robot_bringup/scripts/road_view.py
 ```
 
-Для полного старта по светофору поставьте робота в стартовый створ и запустите контроллер с `wait_for_green:=true`. Когда в отладке появится `WAIT_GREEN`, в отдельном терминале выполните `ros2 run referee_console sim_track_control light cycle`. Цикл сам включает красный перед жёлтым и зелёным; отдельная команда `light red` не обязательна. Нода тронется после зелёного. Все шаги и объяснение изображений есть в [README контроллера](robocar_controller/README.md).
+[Пример записи карты](mvp/series/142/road_view.mp4). Для аварийной остановки с фиксацией используйте команду ниже. Перед новым заездом завершите процессы через Ctrl+C и запустите новый мир. Не запускайте несколько контроллеров одновременно.
+
+```bash
+ros2 service call /mppi_guard/emergency_stop std_srvs/srv/SetBool '{data: true}'
+```
+
+## Другие режимы
+
+| Команда | Назначение |
+|---|---|
+| `./run_autorace.sh` | Симулятор и эталонный Pure Pursuit без U-Net. Опция `--record` включает rosbag. |
+| `./run_unet.sh` | Ранний MVP следования по разметке с U-Net, запускает собственную симуляцию |
+| `./control_track.sh` | Интерактивный пульт судьи в другом терминале |
+| `./run_unet_mppi.sh` без аргументов | Ранний режим `unet` в уже запущенном мире, без автоматического шлагбаума и финиша |
 
 ## Симулятор трассы
 
@@ -108,42 +102,11 @@ ros2 launch robocar_controller robocar_lane.launch.py camera_timeout_s:=0.6
 - `robot_description` — Xacro/URDF дифференциального `robocar` (`urdf/robocar.urdf.xacro`, `config/robocar_params.yaml`) с моделью камеры, RPLIDAR C1 (на высоте `156 мм`), IMU и дифференциального привода.
 - `robot_bringup` — мир Gazebo `autorace_2026.sdf`, меши трассы и неровностей `620 × 75 × 12,5 мм`, конфигурация `ros_gz_bridge`, launch `autorace_2026.launch.py` и профиль RViz2.
 - `referee_console` — адаптер `/cmd_vel` (`TwistStamped` → `Twist` с watchdog `0,35 с`) и пульт трассы `sim_track_control` (светофор, шлагбаум, случайная расстановка блоков и парковки).
-- `robocar_controller` — базовый автопилот из ветки `base`: Pure Pursuit по разметке, объезд блоков, старт по светофору и защитные остановки. Подробное описание, запуск и отладка — в [README контроллера](robocar_controller/README.md).
-
-## Сборка и запуск (ROS 2 Lyrical + Gazebo Jetty)
-
-Для версии с автопилотом используйте ветку `base` этого репозитория.
-`~/autorace_ws` ниже — пример имени workspace; можно выбрать другой каталог.
-
-```bash
-mkdir -p ~/autorace_ws/src
-cd ~/autorace_ws/src
-git clone --branch base https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git my_robot
-cd ~/autorace_ws
-source /opt/ros/lyrical/setup.bash
-rosdep install --from-paths src --ignore-src -r -i -y
-colcon build --symlink-install
-source install/setup.bash
-cd src/my_robot
-./run_autorace.sh
-```
-
-Если нужен только симулятор без автопилота, запустите Gazebo, мост топиков, адаптер команд и RViz2 вручную:
-
-```bash
-ros2 launch robot_bringup autorace_2026.launch.py
-```
-
-Чтобы отключить окно RViz2 или запустить Gazebo без GUI-окна (headless GPU rendering):
-
-```bash
-ros2 launch robot_bringup autorace_2026.launch.py rviz:=false
-ros2 launch robot_bringup autorace_2026.launch.py rviz:=false gz_args:='-r -s --headless-rendering autorace_2026.sdf'
-```
+- `robocar_controller` — локальная дорога, MPPI, Pure Pursuit, миссии и независимая проверка тормозного пути.
 
 ## Запуск в Docker (ROS 2 Lyrical + NVIDIA GPU)
 
-С окнами Gazebo и RViz2 (из корня клонированного `my_robot` на Linux с X11 / XWayland и NVIDIA Container Toolkit):
+Дополнительный запуск симулятора с заранее подготовленным образом `ros-course:lyrical-nvidia`. Образ не входит в репозиторий. Для проверки U-Net и MPPI используйте основной запуск выше.
 
 ```bash
 AUTH_DIR=$(mktemp -d /tmp/autorace-xauth.XXXXXX)
@@ -192,7 +155,11 @@ docker exec -it autorace-sim bash -lc '. /opt/ros/lyrical/setup.sh && . /ws/inst
 
 | Топик | Тип | Назначение |
 |---|---|---|
-| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Вход команд управления (`|v| ≤ 0,40 м/с`, `|ω| ≤ 1,25 рад/с`) |
+| `/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Вход команд управления (до 0,40 м/с и 1,25 рад/с по модулю) |
+| `/unet/classes` | `sensor_msgs/msg/Image` | Маска U-Net v2 |
+| `/robocar/mppi/corridor` | `nav_msgs/msg/OccupancyGrid` | Локальный коридор |
+| `/robocar/mppi/reference_path` | `nav_msgs/msg/Path` | Опорная траектория |
+| `/robocar/mppi/candidate_cmd_vel` | `geometry_msgs/msg/TwistStamped` | Предложенная команда до защиты |
 | `/camera/image_raw` | `sensor_msgs/msg/Image` | Изображение бортовой камеры `640×480 @ 15 Гц` (`Z = 103 мм`) |
 | `/camera/camera_info` | `sensor_msgs/msg/CameraInfo` | Параметры камеры (`HFOV = 115°`) |
 | `/scan` | `sensor_msgs/msg/LaserScan` | Круговой скан лидара RPLIDAR C1 (`10 Гц`, `Z = 156 мм`) |
@@ -200,7 +167,7 @@ docker exec -it autorace-sim bash -lc '. /opt/ros/lyrical/setup.sh && . /ws/inst
 | `/imu` | `sensor_msgs/msg/Imu` | Данные IMU (`50 Гц`) |
 | `/clock` | `rosgraph_msgs/msg/Clock` | Время симуляции (`use_sim_time:=true`) |
 
-Проверка движения одной командой из соседнего терминала:
+Только для изолированной проверки привода в Gazebo при выключенных контроллерах. Прямая публикация обходит защиту MPPI.
 
 ```bash
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/TwistStamped \

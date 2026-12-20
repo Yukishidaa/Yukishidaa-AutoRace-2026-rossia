@@ -1,0 +1,3 @@
+[controller_server-1] [INFO] [1797775069.442306638] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.014567 weights. Critic will collision check based on footprint cost.
+[mppi_guard-4] [INFO] [1797775094.299395724] [mppi_guard]: Guard: no_fresh_command
+[mppi_guard-4] [INFO] [1797775234.999994581] [mppi_guard]: Guard: no_fresh_command

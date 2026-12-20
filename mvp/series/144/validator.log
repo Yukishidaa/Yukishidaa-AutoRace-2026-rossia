@@ -1,0 +1,21 @@
+[controller_server-1] [INFO] [1797774316.504499952] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.014567 weights. Critic will collision check based on footprint cost.
+[mppi_guard-4] [INFO] [1797774339.819852888] [mppi_guard]: Guard: no_fresh_command
+[mppi_guard-4] [INFO] [1797774388.280795878] [mppi_guard]: Guard: no_fresh_command
+[controller_server-1] [WARN] [1797774407.859772183] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774408.357014944] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774408.950378617] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774408.952776301] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774408.955989548] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774408.956533703] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797774409.671163973] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774409.674088962] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774409.677321033] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774409.677674823] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797774410.361452419] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774410.364724956] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774410.367507699] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774410.368183740] [controller_server]: Optimizer fail to compute path
+[mppi_guard-4] [INFO] [1797774449.673565116] [mppi_guard]: Guard: no_fresh_command
+[mppi_guard-4] [INFO] [1797774480.320749165] [mppi_guard]: Guard: no_fresh_command
+[controller_server-1] [WARN] [1797774505.029323341] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797774505.596676671] [controller_server]: Soft reset triggered by trajectory validator

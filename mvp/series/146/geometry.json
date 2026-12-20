@@ -1,0 +1,30 @@
+{
+  "samples": 4153,
+  "outside_vertex_samples": 0,
+  "min_gap_m": {
+    "work_block_1": 0.04633301466002695,
+    "work_block_2": 0.03676358282792474,
+    "work_block_3": 0.057035945583224085
+  },
+  "distance_m": 19.86536046575549,
+  "last_pose": [
+    151.734,
+    -1.094251138693381,
+    -1.798283298148347,
+    0.23182561508359534
+  ],
+  "outside_hull_samples": 0,
+  "block_source": "scene.json",
+  "max_sample_interval_s": 0.04800000000000004,
+  "lap_s": 123.556,
+  "finish_observation": {
+    "axle_center_past_midline_m": 0.32774886130661884,
+    "axle_min_past_far_edge_m": 0.2694856325534494,
+    "hull_min_past_far_edge_m": 0.06514752180911465,
+    "observation_s": 3.0180000000000007,
+    "max_displacement_m": 0.0,
+    "max_yaw_change_rad": 0.0,
+    "commands": 121,
+    "nonzero_commands": 0
+  }
+}

@@ -1,0 +1,112 @@
+[controller_server-1] [INFO] [1797694852.351727707] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.014567 weights. Critic will collision check based on footprint cost.
+[mppi_guard-4] [INFO] [1797694876.175159317] [mppi_guard]: Guard: no_fresh_command
+[controller_server-1] [WARN] [1797694934.143092748] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694939.401022542] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694939.404154666] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694939.408332483] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694939.408857039] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694945.429835790] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.440602364] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.451006768] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.451421337] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694945.675105183] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.676755472] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.679440286] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.680385972] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694945.788507531] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.790548475] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.791805046] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.792313050] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694945.905384818] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.908299893] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.910248394] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694945.910796173] [controller_server]: Optimizer fail to compute path
+[mppi_guard-4] [INFO] [1797694946.175321265] [mppi_guard]: Guard: no_fresh_command
+[controller_server-1] [WARN] [1797694946.366404202] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.468297582] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.471711715] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.475082116] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.476133341] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694946.604415330] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.606723256] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.609240454] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.609580092] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694946.836366806] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.942942642] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.944975781] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.949243167] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694946.950314890] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.050789465] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.053004135] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.055309495] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.055635918] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.177936372] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.178843806] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.182724346] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.183175633] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.400754401] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.402494339] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.404271678] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.404774442] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.517785827] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.520478505] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.521813072] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.523040407] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.643514169] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.645882297] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.648470229] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.652600888] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.864728435] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.867025550] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.869270558] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.869733808] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694947.981314745] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.983784144] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.987841535] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694947.988343558] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694948.203643355] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.206835381] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.211208365] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.211562580] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694948.330805110] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.332882813] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.333789816] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.335586591] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694948.448110600] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.448883202] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.453029751] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694948.454035109] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694949.249349044] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.255700294] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694949.586453132] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.590836375] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.592220024] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694949.942835322] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.946151712] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.948548905] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694949.949144974] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694950.182552495] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.188121666] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.189873868] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.191329723] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694950.284573615] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.287020351] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.289768062] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.291212195] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694950.400307083] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.403254690] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.406595535] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.407213366] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694950.629767890] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.630538778] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.631493591] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.632678136] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694950.901878321] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.903635392] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.906027185] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694950.906385818] [controller_server]: Optimizer fail to compute path
+[controller_server-1] [WARN] [1797694951.462876369] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694951.463886476] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694951.466316180] [controller_server]: Soft reset triggered by trajectory validator
+[controller_server-1] [WARN] [1797694951.466742712] [controller_server]: Optimizer fail to compute path
+[mppi_guard-4] [INFO] [1797695012.475299082] [mppi_guard]: Guard: no_fresh_command
