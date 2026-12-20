@@ -10,8 +10,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback, CheckpointCallback
 from stable_baselines3.common.monitor import Monitor
 
-from environment import AutoRaceEnv
-from judge import ROUTES
+from track2d import STAGES, Track2D
 
 
 class Journal(BaseCallback):
@@ -41,7 +40,8 @@ class Journal(BaseCallback):
 
     def _on_rollout_end(self):
         # World remains paused during gradient updates. Discard old drive commands.
-        self.training_env.env_method("pause_for_update")
+        if self.training_env.has_attr("pause_for_update"):
+            self.training_env.env_method("pause_for_update")
 
 
 def main():
@@ -50,7 +50,8 @@ def main():
     parser.add_argument(
         "--train", action="store_true", required=True, help="Explicitly allow weight updates"
     )
-    parser.add_argument("--stage", choices=list(ROUTES), default="straight")
+    parser.add_argument("--sim", choices=["gazebo", "2d"], default="gazebo")
+    parser.add_argument("--stage", choices=STAGES, default="straight")
     parser.add_argument(
         "--layout",
         choices=["random", "single", "original", "mirrored", "blocked"],
@@ -68,17 +69,19 @@ def main():
     args.folder.mkdir(parents=True, exist_ok=False)
     (args.folder / "run.json").write_text(json.dumps(vars(args), default=str, indent=2))
     limits = dict(straight=220, turn=450, blocks=450, lap=3600)
-    env = Monitor(
-        AutoRaceEnv(
-            args.folder,
-            args.stage,
-            limits[args.stage],
-            args.speed,
-            render_mode="human" if args.gui else None,
-            domain=args.domain,
-            layout=args.layout,
-        )
+    settings = dict(
+        stage=args.stage,
+        max_steps=limits[args.stage],
+        speed=args.speed,
+        render_mode="human" if args.gui else None,
+        layout=args.layout,
     )
+    if args.sim == "2d":
+        env = Monitor(Track2D(**settings, pace=4))
+    else:
+        from environment import AutoRaceEnv
+
+        env = Monitor(AutoRaceEnv(args.folder, domain=args.domain, **settings))
     env.unwrapped.display_mode = "PPO  •  сбор для обучения"
     model = None
 

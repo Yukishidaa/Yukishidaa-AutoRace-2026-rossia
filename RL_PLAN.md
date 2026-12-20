@@ -1,5 +1,7 @@
 # RL для движения по трассе AutoRace 2026
 
+[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. PPO пока не обучали.
+
 План от 20 декабря 2026 года. Ветка `codex/rl-navigation` создана от `a29f25e` в `codex/neural-navigation`. Основной запуск по-прежнему использует MPPI. [Стенд Gymnasium](robot_bringup/rl/README.md) запускается отдельно. Обучение ещё не запускалось.
 
 ## Статус на 20 декабря

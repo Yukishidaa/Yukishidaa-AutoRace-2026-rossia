@@ -1,0 +1,667 @@
+{
+  "settings": {
+    "mode": "headless",
+    "stage": "blocks",
+    "layout": "random",
+    "driver": "follow",
+    "seed": 42,
+    "steps": 100,
+    "episodes": 40,
+    "pace": 4,
+    "output": "robot_bringup/rl/examples/2d-headless-blocks.json"
+  },
+  "steps": 4000,
+  "wall_s": 9.289536994000628,
+  "steps_per_s": 436.08019204002915,
+  "including_reset_per_s": 430.591966271654,
+  "step_ms_p50_p95": [
+    1.8904405005741864,
+    3.5320185498221686
+  ],
+  "reset_ms_p50_p95": [
+    1.3961740005470347,
+    1.7517519501780041
+  ],
+  "episodes": [
+    {
+      "seed": 42,
+      "steps": 100,
+      "score": -2.9300479364316043,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0047383815050125126
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.42225052816410535
+    },
+    {
+      "seed": 43,
+      "steps": 100,
+      "score": -3.5770776796567723,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.00381409227848053
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.39317413544897484
+    },
+    {
+      "seed": 44,
+      "steps": 100,
+      "score": -3.4091377616164724,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.004743488505482674
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.39820107496651413
+    },
+    {
+      "seed": 45,
+      "steps": 100,
+      "score": -3.0004438515342726,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0023923711851239204
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4153031846717381
+    },
+    {
+      "seed": 46,
+      "steps": 100,
+      "score": -2.5463987011306752,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.004506625607609749
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.43674395353711404
+    },
+    {
+      "seed": 47,
+      "steps": 100,
+      "score": -2.4721788630496877,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0016359463334083557
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4438963403825822
+    },
+    {
+      "seed": 48,
+      "steps": 100,
+      "score": -3.0959889180016016,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0039092741906642916
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.41737280102889773
+    },
+    {
+      "seed": 49,
+      "steps": 100,
+      "score": -2.353693903096019,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.005930241942405701
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.45559611487001206
+    },
+    {
+      "seed": 50,
+      "steps": 100,
+      "score": -3.1185202283875335,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0025783734396100048
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.41522590637809387
+    },
+    {
+      "seed": 51,
+      "steps": 100,
+      "score": -2.6875348277587094,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0035550191998481753
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4343193161828669
+    },
+    {
+      "seed": 52,
+      "steps": 100,
+      "score": -3.8400160943876354,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.00539269857108593
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.37917355416875953
+    },
+    {
+      "seed": 53,
+      "steps": 100,
+      "score": -2.4947379001712022,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0014922456815838815
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.44182847135138203
+    },
+    {
+      "seed": 54,
+      "steps": 100,
+      "score": -3.5491964399350464,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0010191616602241993
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.39588880749887245
+    },
+    {
+      "seed": 55,
+      "steps": 100,
+      "score": -1.9689542684248678,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0027625011280179024
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.47024540775076495
+    },
+    {
+      "seed": 56,
+      "steps": 100,
+      "score": -3.168021320941388,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.003110458701848984
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.41028763489685094
+    },
+    {
+      "seed": 57,
+      "steps": 100,
+      "score": -2.688190811531212,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.003702313080430031
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4343413381212242
+    },
+    {
+      "seed": 58,
+      "steps": 100,
+      "score": -4.031149606553678,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0030081799253821374
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.37183383871843834
+    },
+    {
+      "seed": 59,
+      "steps": 100,
+      "score": -2.2575500487297337,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0033887382596731186
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4536769750662195
+    },
+    {
+      "seed": 60,
+      "steps": 100,
+      "score": -2.4486234548465236,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.00010643639834597708
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4462214599656642
+    },
+    {
+      "seed": 61,
+      "steps": 100,
+      "score": -2.16567153259609,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.004644161090254784
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4511800167809987
+    },
+    {
+      "seed": 62,
+      "steps": 100,
+      "score": -2.59292560044559,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.004979750514030457
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4436916537530404
+    },
+    {
+      "seed": 63,
+      "steps": 100,
+      "score": -3.1224628033649826,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0028960887342691422
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4033205285872459
+    },
+    {
+      "seed": 64,
+      "steps": 100,
+      "score": -2.7143856412393603,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.005211705341935158
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.431706665722527
+    },
+    {
+      "seed": 65,
+      "steps": 100,
+      "score": -3.7892399037794116,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0018433706834912302
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.38390020657207025
+    },
+    {
+      "seed": 66,
+      "steps": 100,
+      "score": -3.169025779877658,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0046862799674272535
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4102012915832498
+    },
+    {
+      "seed": 67,
+      "steps": 100,
+      "score": -3.1676407817155896,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.000312995444983244
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.410259839687078
+    },
+    {
+      "seed": 68,
+      "steps": 100,
+      "score": -3.0696128078300395,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0029939573258161547
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4198960970779151
+    },
+    {
+      "seed": 69,
+      "steps": 100,
+      "score": -3.240969928250024,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0032008279114961627
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4032358571851695
+    },
+    {
+      "seed": 70,
+      "steps": 100,
+      "score": -3.7179814780281926,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0005533760413527489
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.3794611475338412
+    },
+    {
+      "seed": 71,
+      "steps": 100,
+      "score": -3.26721046442041,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.004675844684243202
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4006925630777838
+    },
+    {
+      "seed": 72,
+      "steps": 100,
+      "score": -3.8151077098456354,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.002301425114274025
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.3813424837539241
+    },
+    {
+      "seed": 73,
+      "steps": 100,
+      "score": -3.410862228854371,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.005973426252603531
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.3980848114154867
+    },
+    {
+      "seed": 74,
+      "steps": 100,
+      "score": -2.303893854097077,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0006495512090623379
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4489040751267055
+    },
+    {
+      "seed": 75,
+      "steps": 100,
+      "score": -2.2341594203366477,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.002452106773853302
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4557680021968995
+    },
+    {
+      "seed": 76,
+      "steps": 100,
+      "score": -2.304547763575521,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0020622238516807556
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.4488079913621492
+    },
+    {
+      "seed": 77,
+      "steps": 100,
+      "score": -3.6480478221582264,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.002133737690746784
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.3862506118369291
+    },
+    {
+      "seed": 78,
+      "steps": 100,
+      "score": -3.4069026556553457,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.0010740606114268303
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.3983072172627402
+    },
+    {
+      "seed": 79,
+      "steps": 100,
+      "score": -3.1685663495551313,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.004008936136960984
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.41030815921854735
+    },
+    {
+      "seed": 80,
+      "steps": 100,
+      "score": -2.5455007118126898,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        -0.0030587887391448024
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.43675118778788935
+    },
+    {
+      "seed": 81,
+      "steps": 100,
+      "score": -3.8855042676609868,
+      "reason": "braking_obstacle",
+      "result": "timeout",
+      "request": [
+        0.12,
+        0.00016329423524439335
+      ],
+      "applied": [
+        0.0,
+        0.0
+      ],
+      "progress": 0.37442120126293155
+    }
+  ]
+}
