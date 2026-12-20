@@ -18,7 +18,6 @@ setup(
     maintainer_email='v.kudinov@g.nsu.ru',
     description='Simulation track control, TwistStamped adapter, and AutoRace referee console',
     license='Apache 2.0',
-    tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'cmd_vel_adapter = referee_console.cmd_vel_adapter:main',

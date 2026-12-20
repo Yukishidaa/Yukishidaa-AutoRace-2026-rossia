@@ -41,3 +41,5 @@ build/
 install/
 log/
 /recordings/
+.pytest_cache/
+*.egg-info/
