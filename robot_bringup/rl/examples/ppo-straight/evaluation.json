@@ -1,0 +1,350 @@
+{
+  "deterministic_initial": {
+    "success": 10,
+    "mean_progress": 1.0710024415911963,
+    "mean_reward": 14.931858879409294,
+    "trials": [
+      {
+        "seed": 1000,
+        "progress": 1.0710884094284898,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.932701510253585,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1001,
+        "progress": 1.070541362912607,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.927306658696553,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1002,
+        "progress": 1.0710063240876329,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.931873918622752,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1003,
+        "progress": 1.0712083129918355,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.933906093513135,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1004,
+        "progress": 1.0710490407416735,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.932299642949289,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1005,
+        "progress": 1.0710261852936247,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.9320676755268,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1006,
+        "progress": 1.0710932331743113,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.932765119942584,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1007,
+        "progress": 1.0710685743376818,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.932533707517564,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1008,
+        "progress": 1.0711181225396187,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.93301467114921,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1009,
+        "progress": 1.0708248504044882,
+        "result": "success",
+        "steps": 180,
+        "reward": 14.930119795921444,
+        "braking_steps": 0
+      }
+    ]
+  },
+  "deterministic_final": {
+    "success": 10,
+    "mean_progress": 1.0761103034403636,
+    "mean_reward": 15.187354380220949,
+    "trials": [
+      {
+        "seed": 1000,
+        "progress": 1.0787829541329117,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.212236269326732,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1001,
+        "progress": 1.0781527748319322,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.20658562938199,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1002,
+        "progress": 1.079000304769992,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.214867315500108,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1003,
+        "progress": 1.070030800416192,
+        "result": "success",
+        "steps": 120,
+        "reward": 15.12946184584229,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1004,
+        "progress": 1.0701333497167154,
+        "result": "success",
+        "steps": 120,
+        "reward": 15.130368057505276,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1005,
+        "progress": 1.0700990818925185,
+        "result": "success",
+        "steps": 120,
+        "reward": 15.130126564308581,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1006,
+        "progress": 1.0788797067518683,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.213684918380212,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1007,
+        "progress": 1.0785323920041723,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.210720362571223,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1008,
+        "progress": 1.078848917377175,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.21377838180209,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1009,
+        "progress": 1.0786427525101585,
+        "result": "success",
+        "steps": 121,
+        "reward": 15.21171445759101,
+        "braking_steps": 0
+      }
+    ]
+  },
+  "sampled_initial": {
+    "success": 0,
+    "mean_progress": 0.49042535731224124,
+    "mean_reward": -3.431043562272028,
+    "trials": [
+      {
+        "seed": 1000,
+        "progress": 0.23648043961037235,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -11.656241628684453,
+        "braking_steps": 106
+      },
+      {
+        "seed": 1001,
+        "progress": 0.2933505862487822,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -9.792538851298422,
+        "braking_steps": 95
+      },
+      {
+        "seed": 1002,
+        "progress": 0.4002324758291538,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -3.5767037727829925,
+        "braking_steps": 51
+      },
+      {
+        "seed": 1003,
+        "progress": 0.43748255205857056,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -6.138828700293375,
+        "braking_steps": 76
+      },
+      {
+        "seed": 1004,
+        "progress": 0.6359738341433765,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -0.28352243279570294,
+        "braking_steps": 43
+      },
+      {
+        "seed": 1005,
+        "progress": 0.5571403128284658,
+        "result": "timeout",
+        "steps": 220,
+        "reward": 1.1614815128777898,
+        "braking_steps": 24
+      },
+      {
+        "seed": 1006,
+        "progress": 0.8398532328875801,
+        "result": "timeout",
+        "steps": 220,
+        "reward": 6.792565560050018,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1007,
+        "progress": 0.2924546527132783,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -9.953617232536883,
+        "braking_steps": 96
+      },
+      {
+        "seed": 1008,
+        "progress": 0.7039791254414469,
+        "result": "timeout",
+        "steps": 220,
+        "reward": 4.103709998152996,
+        "braking_steps": 11
+      },
+      {
+        "seed": 1009,
+        "progress": 0.507306361361386,
+        "result": "timeout",
+        "steps": 220,
+        "reward": -4.966740075409255,
+        "braking_steps": 72
+      }
+    ]
+  },
+  "sampled_final": {
+    "success": 10,
+    "mean_progress": 1.0734563203427707,
+    "mean_reward": 14.331601102547562,
+    "trials": [
+      {
+        "seed": 1000,
+        "progress": 1.0706852138377858,
+        "result": "success",
+        "steps": 172,
+        "reward": 14.423312190213775,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1001,
+        "progress": 1.0810072140012146,
+        "result": "success",
+        "steps": 196,
+        "reward": 14.129919256220523,
+        "braking_steps": 1
+      },
+      {
+        "seed": 1002,
+        "progress": 1.072389879227285,
+        "result": "success",
+        "steps": 197,
+        "reward": 14.248708038561775,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1003,
+        "progress": 1.0753197654080937,
+        "result": "success",
+        "steps": 173,
+        "reward": 14.412269104978488,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1004,
+        "progress": 1.072113239430685,
+        "result": "success",
+        "steps": 165,
+        "reward": 14.451481792596512,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1005,
+        "progress": 1.0720341171335175,
+        "result": "success",
+        "steps": 189,
+        "reward": 14.30320576243413,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1006,
+        "progress": 1.0733473344692088,
+        "result": "success",
+        "steps": 176,
+        "reward": 14.356379786438806,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1007,
+        "progress": 1.0719727482132457,
+        "result": "success",
+        "steps": 182,
+        "reward": 14.323243149380334,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1008,
+        "progress": 1.0726030770308066,
+        "result": "success",
+        "steps": 191,
+        "reward": 14.247293816401166,
+        "braking_steps": 0
+      },
+      {
+        "seed": 1009,
+        "progress": 1.0730906146758654,
+        "result": "success",
+        "steps": 166,
+        "reward": 14.420198128250133,
+        "braking_steps": 0
+      }
+    ]
+  }
+}

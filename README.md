@@ -1,8 +1,8 @@
 # AutoRace 2026 · U-Net v2 и Nav2 MPPI
 
-[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. PPO пока не обучали.
+[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](robot_bringup/rl/examples/ppo-straight/driving.gif) · [Прогресс](robot_bringup/rl/examples/ppo-straight/progress.gif)
 
-В ветке `codex/rl-navigation` подготовлена [среда Gymnasium с визуальной панелью](robot_bringup/rl/README.md). [Видео поворота](robot_bringup/rl/examples/turn.mp4) · [Остановка перед блоками](robot_bringup/rl/examples/blocked.mp4) · [План RL](RL_PLAN.md). В демонстрациях используется тестовый сценарий, обучение PPO ещё не запускалось.
+В ветке `codex/rl-navigation` подготовлена [среда Gymnasium с визуальной панелью](robot_bringup/rl/README.md). [Видео поворота](robot_bringup/rl/examples/turn.mp4) · [Остановка перед блоками](robot_bringup/rl/examples/blocked.mp4) · [План RL](RL_PLAN.md). В демонстрациях используется тестовый сценарий, обучение в Gazebo ещё не запускалось.
 
 Базовая версия из `codex/neural-navigation` для ROS 2 Lyrical и Gazebo Jetty. Робот строит локальную карту по передней камере и одометрии, использует лидар для объезда и торможения, ждёт зелёного, останавливается у закрытого шлагбаума и за финишем. Геометрия мира доступна только стенду испытаний. Парковка и отдельная зона обязательного торможения ещё требуют реализации. Проверки на Orange Pi и физическом роботе впереди.
 

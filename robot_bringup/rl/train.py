@@ -18,6 +18,15 @@ class Journal(BaseCallback):
         super().__init__()
         self.stream = stream
 
+    def _on_rollout_start(self):
+        if self.training_env.has_attr("pace"):
+            step = self.num_timesteps
+            total = self.locals["total_timesteps"]
+            self.training_env.set_attr(
+                "display_mode",
+                f"PPO   /   обновлений {step // self.model.n_steps}   •   шаги {step + 1}–{step + self.model.n_steps} из {total}",
+            )
+
     def _on_step(self):
         for info in self.locals["infos"]:
             if info.get("technical"):
@@ -61,6 +70,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--steps", type=int, default=10240)
     parser.add_argument("--gui", action="store_true")
+    parser.add_argument("--pace", type=int, choices=[0, 1, 2, 4, 8, 16], default=4)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--domain", type=int, default=87)
     args = parser.parse_args()
@@ -77,7 +87,7 @@ def main():
         layout=args.layout,
     )
     if args.sim == "2d":
-        env = Monitor(Track2D(**settings, pace=4))
+        env = Monitor(Track2D(**settings, pace=args.pace))
     else:
         from environment import AutoRaceEnv
 
@@ -108,6 +118,8 @@ def main():
                 seed=args.seed,
                 verbose=1,
             )
+        if not args.resume:
+            model.save(args.folder / "initial")
         with (args.folder / "episodes.jsonl").open("w") as stream:
             callbacks = [
                 Journal(stream),

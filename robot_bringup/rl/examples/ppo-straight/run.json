@@ -1,0 +1,14 @@
+{
+  "folder": "recordings/ppo-straight-01",
+  "train": true,
+  "sim": "2d",
+  "stage": "straight",
+  "layout": "random",
+  "speed": 0.12,
+  "seed": 42,
+  "steps": 10240,
+  "gui": true,
+  "pace": 8,
+  "resume": null,
+  "domain": 87
+}
