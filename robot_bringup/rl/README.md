@@ -1,6 +1,8 @@
 # Как увидеть один шаг RL в Gazebo
 
-[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](examples/ppo-straight/driving.gif) · [Прогресс](examples/ppo-straight/progress.gif)
+[Все GIF](../../gifs/) · [100 кругов без препятствий](../../gifs/laps-100.gif)
+
+[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](../../gifs/driving.gif) · [Прогресс](../../gifs/progress.gif)
 
 [Поворот](examples/turn.mp4) · [Перекрытие и возобновление движения](examples/blocked.mp4) · [План](../../RL_PLAN.md)
 

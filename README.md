@@ -1,6 +1,8 @@
 # AutoRace 2026 · U-Net v2 и Nav2 MPPI
 
-[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](robot_bringup/rl/examples/ppo-straight/driving.gif) · [Прогресс](robot_bringup/rl/examples/ppo-straight/progress.gif)
+[Все GIF](gifs/) · [100 кругов без препятствий](gifs/laps-100.gif)
+
+[Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](gifs/driving.gif) · [Прогресс](gifs/progress.gif)
 
 В ветке `codex/rl-navigation` подготовлена [среда Gymnasium с визуальной панелью](robot_bringup/rl/README.md). [Видео поворота](robot_bringup/rl/examples/turn.mp4) · [Остановка перед блоками](robot_bringup/rl/examples/blocked.mp4) · [План RL](RL_PLAN.md). В демонстрациях используется тестовый сценарий, обучение в Gazebo ещё не запускалось.
 

@@ -1,0 +1,135 @@
+"""Animate four recorded laps at the same simulated clock, without policy inference."""
+
+import argparse
+import csv
+from pathlib import Path
+
+import cv2
+import numpy as np
+from PIL import Image, ImageDraw
+
+from track2d import Track2D
+from panel2d import Panel, WHITE, MINT, GRAY, AMBER, label
+from robocar_controller.mppi_geometry import transform
+
+
+def highlights(rows):
+    chosen = {}
+    for key, op, title in [
+        ("time_s", min, "Самый быстрый круг"),
+        ("min_margin_cm", min, "Ближе всего к краю"),
+        ("bend_m", max, "Наибольший изгиб"),
+        ("length_m", max, "Самая длинная трасса"),
+        ("mean_error_cm", min, "Ближе всего к центру"),
+        ("radius_m", min, "Самый крутой поворот"),
+        ("width_m", min, "Самая узкая полоса"),
+    ]:
+        eligible = [r for r in rows if r["result"] == "success" or key != "time_s"]
+        if not eligible:
+            continue
+        row = op(eligible, key=lambda r: float(r[key]))
+        chosen.setdefault(row["seed"], (row, title))
+        if len(chosen) == 4:
+            break
+    if len(chosen) != 4:
+        raise ValueError("Need four distinct highlights")
+    return chosen.values()
+
+
+class Replay:
+    def __init__(self, folder, row, title):
+        self.row, self.title = row, title
+        self.env = Track2D(stage="lap", layout="empty")
+        self.env.reset(seed=int(row["seed"]))
+        with np.load(folder / (row["seed"] + ".npz")) as trace:
+            assert np.array_equal(self.env.route, trace["route"])
+            self.poses = trace["poses"]
+            self.gap = trace["margins"] * 100
+        assert len(self.poses) == int(row["steps"]) + 1
+        self.panel = Panel(self.env)
+        self.panel.background(self.env)
+        self.path = self.panel.xy(self.poses[:, :2])
+
+    def draw(self, page, x, y, step):
+        i = min(step, len(self.poses) - 1)
+        pose = self.poses[i]
+        image = self.panel.bg.copy()
+        cv2.polylines(image, [self.path[: i + 1]], False, (89, 239, 193), 4, cv2.LINE_AA)
+        hull = self.panel.xy(transform(self.env.hull, pose))
+        cv2.fillConvexPoly(image, hull, (245, 250, 255), cv2.LINE_AA)
+        tail, head = self.panel.xy(transform(np.array([[-0.16, 0], [0.045, 0]]), pose))
+        cv2.arrowedLine(image, tail, head, (18, 43, 61), 4, cv2.LINE_AA, tipLength=0.45)
+        crop = Image.fromarray(image[142:550, 26:748]).resize((444, 251), Image.Resampling.LANCZOS)
+        pen = ImageDraw.Draw(page)
+        pen.rounded_rectangle((x, y, x + 464, y + 341), radius=15, fill="#101e2c")
+        label(pen, (x + 16, y + 11), self.title, 17, WHITE, True)
+        label(pen, (x + 449, y + 12), "№ " + self.row["seed"], 15, GRAY, False, "ra")
+        page.paste(crop, (x + 10, y + 39))
+        done = i == len(self.poses) - 1
+        result = "Финиш" if self.row["result"] == "success" else "Стоп"
+        label(
+            pen,
+            (x + 16, y + 294),
+            f"{result if done else 'В пути'}   {i / 10:.1f} с",
+            15,
+            MINT if done else WHITE,
+            True,
+        )
+        label(
+            pen,
+            (x + 448, y + 294),
+            f"Мин. зазор   {self.gap[: i + 1].min():.1f} см",
+            15,
+            AMBER,
+            False,
+            "ra",
+        )
+        pen.rounded_rectangle((x + 15, y + 323, x + 449, y + 327), radius=2, fill="#274051")
+        pen.rounded_rectangle(
+            (x + 15, y + 323, x + 15 + round(434 * i / (len(self.poses) - 1)), y + 327),
+            radius=2,
+            fill=MINT,
+        )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("gif", type=Path)
+    args = parser.parse_args()
+    with (args.folder / "laps.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    assert len(rows) == 100
+    replays = [Replay(args.folder, r, title) for r, title in highlights(rows)]
+    print([(r.title, r.row["seed"]) for r in replays])
+    frames = []
+    end = max(len(r.poses) - 1 for r in replays)
+    for step in [*range(0, end, 8), end]:
+        page = Image.new("RGB", (970, 803), "#0a111c")
+        pen = ImageDraw.Draw(page)
+        label(pen, (18, 14), "AutoRace    /    PPO", 21, MINT, True)
+        label(pen, (950, 17), "4 из 100 трасс     •     2D     /     ×10", 16, WHITE, True, "ra")
+        for j, replay in enumerate(replays):
+            replay.draw(page, 14 + j % 2 * 477, 58 + j // 2 * 354, step)
+        label(
+            pen,
+            (20, 771),
+            "Зелёный след — путь робота. Зазор измерен от корпуса до края полосы.",
+            15,
+            GRAY,
+        )
+        if not frames:
+            palette = page.quantize(192)
+        frames.append(page.quantize(palette=palette, dither=Image.Dither.NONE))
+    frames[0].save(
+        args.gif,
+        save_all=True,
+        append_images=frames[1:],
+        loop=0,
+        duration=[80] * (len(frames) - 1) + [2300],
+        optimize=False,
+    )
+
+
+if __name__ == "__main__":
+    main()
