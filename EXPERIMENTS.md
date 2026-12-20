@@ -1,5 +1,23 @@
 # Протокол и журнал испытаний AutoRace 2026
 
+## Дообучение PPO на поворотах в 2D · 20 декабря 2026 года
+
+[Сравнение трёх моделей](robot_bringup/rl/examples/ppo-turn/turns.gif) · [Журнал](robot_bringup/rl/examples/ppo-turn/episodes.jsonl) · [До](robot_bringup/rl/examples/ppo-turn/before.json) · [После](robot_bringup/rl/examples/ppo-turn/after.json)
+
+Продолжили с ppo-straight/final.zip на CPU, seed 73. За 101,43 с с открытым окном выполнено 20 480 новых шагов, всего 30 720. В MAX отображался каждый четвёртый шаг. Защита и награда без изменений. Дуга 180°, радиус 0,65–0,86 м, без блоков. Лимит 450 шагов по 0,1 с. Во время обучения 47 финишей за 59 завершённых эпизодов, в первых десяти 5, в последних десяти 10. Незавершённый эпизод исключён.
+
+На одинаковых стартах без случайной выборки команд обе модели прошли все 30 испытаний без защитного торможения. Среднее время в секундах симуляции сократилось на левых поворотах с 34,27 до 26,97, на правых с 35,21 до 24,18, на прямых с 12,07 до 9,20. По десять стартов каждого типа. GIF показывает контрольные заезды с seed 2003 и 2000, промежуточный снимок сохранён до обновления весов на шаге 20 480. Обобщение на другие формы дороги, препятствия и Gazebo не проверено.
+
+Повторить в отдельной папке из корня проекта можно так.
+
+```bash
+export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+py=recordings/.rl-env/bin/python
+$py robot_bringup/rl/train.py recordings/ppo-turn-new --train --sim 2d --stage turn --resume robot_bringup/rl/examples/ppo-straight/final.zip --steps 20480 --seed 73 --gui --pace 0 --render-stride 4
+$py robot_bringup/rl/evaluate_turn.py recordings/ppo-turn-new before
+$py robot_bringup/rl/evaluate_turn.py recordings/ppo-turn-new after
+```
+
 ## Первое обучение PPO на прямой в 2D · 20 декабря 2026 года
 
 [GIF движения](robot_bringup/rl/examples/ppo-straight/driving.gif) · [GIF прогресса](robot_bringup/rl/examples/ppo-straight/progress.gif) · [Эпизоды](robot_bringup/rl/examples/ppo-straight/episodes.jsonl) · [Проверка](robot_bringup/rl/examples/ppo-straight/evaluation.json)

@@ -1,0 +1,15 @@
+{
+  "folder": "recordings/ppo-turn-01",
+  "train": true,
+  "sim": "2d",
+  "stage": "turn",
+  "layout": "random",
+  "speed": 0.12,
+  "seed": 73,
+  "steps": 20480,
+  "gui": true,
+  "pace": 0,
+  "render_stride": 4,
+  "resume": "robot_bringup/rl/examples/ppo-straight/final.zip",
+  "domain": 87
+}

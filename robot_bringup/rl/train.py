@@ -71,6 +71,7 @@ def main():
     parser.add_argument("--steps", type=int, default=10240)
     parser.add_argument("--gui", action="store_true")
     parser.add_argument("--pace", type=int, choices=[0, 1, 2, 4, 8, 16], default=4)
+    parser.add_argument("--render-stride", type=int, default=1)
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--domain", type=int, default=87)
     args = parser.parse_args()
@@ -87,7 +88,7 @@ def main():
         layout=args.layout,
     )
     if args.sim == "2d":
-        env = Monitor(Track2D(**settings, pace=args.pace))
+        env = Monitor(Track2D(**settings, pace=args.pace, render_stride=args.render_stride))
     else:
         from environment import AutoRaceEnv
 

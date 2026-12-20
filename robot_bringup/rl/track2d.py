@@ -74,6 +74,7 @@ class Track2D(gym.Env):
         layout="random",
         noise=0.0,
         pace=1,
+        render_stride=1,
     ):
         super().__init__()
         if (
@@ -83,9 +84,11 @@ class Track2D(gym.Env):
             or not 0 < speed <= 0.22
             or render_mode not in (None, "human", "rgb_array")
             or not 0 <= noise <= 0.05
+            or render_stride < 1
             or pace < 0
         ):
             raise ValueError("Invalid 2D configuration")
+        self.render_stride = render_stride
         self.stage, self.layout, self.speed, self.max_steps = stage, layout, speed, max_steps
         self.noise, self.render_mode, self.pace = noise, render_mode, pace
         self.observation_space = gym.spaces.Box(-1.0, 1.0, (232,), dtype=np.float32)
@@ -243,7 +246,9 @@ class Track2D(gym.Env):
         self.done = terminated or truncated
         if self.done:
             self.scores = (self.scores + [self.total])[-40:]
-        if self.render_mode == "human":
+        if self.render_mode == "human" and (
+            self.pace or self.count % self.render_stride == 0 or self.done or self.count == 1
+        ):
             self.render()
         return (
             obs,
