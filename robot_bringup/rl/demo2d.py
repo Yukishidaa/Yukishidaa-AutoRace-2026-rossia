@@ -28,6 +28,8 @@ def main():
     args = parser.parse_args()
     if min(args.steps, args.episodes) < 1:
         parser.error("Use positive counts")
+    if args.layout == "single_random" and args.stage != "blocks":
+        parser.error("Use --stage blocks with --layout single_random")
     if args.course != "oval" and (args.stage != "lap" or args.layout != "empty"):
         parser.error("Use --stage lap --layout empty with technical courses")
     timed = args.mode != "show"

@@ -96,3 +96,38 @@ def test_technical_validation_rejects_broken_strip():
     env.grid[:, env.grid.shape[1] // 2] = 100
     with pytest.raises(ValueError):
         validate_road(env)
+
+
+def test_one_random_block_geometry_and_seeds():
+    from track2d import BOX, transform
+
+    env = Track2D(stage="blocks", layout="single_random")
+    sides = set()
+    for seed in range(50):
+        obs, _ = env.reset(seed=seed)
+        assert len(env.blocks) == 1
+        b = env.blocks[0].copy()
+        start = env.at(env.start)
+        assert 0.56 < b[0] - start[0] < 1.0
+        assert 0.135 <= env.side * (b[1] - start[1]) <= 0.195
+        assert np.max(abs(transform(BOX, b)[:, 1] - start[1])) < env.width / 2
+        assert np.array_equal(obs, env.reset(seed=seed)[0])
+        assert np.array_equal(b, env.blocks[0])
+        sides.add(env.side)
+    assert sides == {-1, 1}
+
+
+def test_block_stall_stops_and_records(tmp_path):
+    env = Track2D(stage="blocks", layout="single_random", trace_dir=tmp_path)
+    env.reset(seed=117)
+    env.pose[1:] = env.at(env.start)[1:]
+    env.observe()
+    while not env.done:
+        _, _, _, _, info = env.step([1, 0])
+    assert info["result"] == "stalled" and info["applied"] == (0.0, 0.0)
+    assert not env.cleared and env.stalled == 20
+    with np.load(tmp_path / "episode-0001.npz") as data:
+        assert len(data["states"]) == env.count
+        assert np.all(data["states"][-20:, 3:5] == 0)
+    env.reset(seed=117)
+    assert env.stalled == env.brakes == 0 and not env.record

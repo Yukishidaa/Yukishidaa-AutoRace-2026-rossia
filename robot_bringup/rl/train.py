@@ -63,7 +63,7 @@ def main():
     parser.add_argument("--stage", choices=STAGES, default="straight")
     parser.add_argument(
         "--layout",
-        choices=["random", "single", "original", "mirrored", "blocked"],
+        choices=["single_random", "random", "single", "original", "mirrored", "blocked"],
         default="random",
     )
     parser.add_argument("--speed", type=float, default=0.12)
@@ -75,6 +75,8 @@ def main():
     parser.add_argument("--resume", type=Path)
     parser.add_argument("--domain", type=int, default=87)
     args = parser.parse_args()
+    if args.layout == "single_random" and (args.sim != "2d" or args.stage != "blocks"):
+        parser.error("single_random requires --sim 2d --stage blocks")
     if args.steps < 1024 or args.steps % 1024:
         parser.error("Use a positive multiple of 1024 environment steps")
     args.folder.mkdir(parents=True, exist_ok=False)
@@ -88,7 +90,14 @@ def main():
         layout=args.layout,
     )
     if args.sim == "2d":
-        env = Monitor(Track2D(**settings, pace=args.pace, render_stride=args.render_stride))
+        env = Monitor(
+            Track2D(
+                **settings,
+                trace_dir=args.folder if args.layout == "single_random" else None,
+                pace=args.pace,
+                render_stride=args.render_stride,
+            )
+        )
     else:
         from environment import AutoRaceEnv
 

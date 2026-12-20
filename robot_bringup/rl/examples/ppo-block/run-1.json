@@ -1,0 +1,15 @@
+{
+  "folder": "recordings/ppo-block-01",
+  "train": true,
+  "sim": "2d",
+  "stage": "blocks",
+  "layout": "single_random",
+  "speed": 0.12,
+  "seed": 117,
+  "steps": 40960,
+  "gui": true,
+  "pace": 0,
+  "render_stride": 5,
+  "resume": "robot_bringup/rl/examples/ppo-turn/final.zip",
+  "domain": 87
+}

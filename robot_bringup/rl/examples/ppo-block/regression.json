@@ -1,0 +1,83 @@
+[
+  {
+    "seed": 2000,
+    "direction": "right",
+    "result": "success",
+    "progress": 3.274574580661202,
+    "goal": 3.300598592453748,
+    "steps": 266,
+    "braking_steps": 0
+  },
+  {
+    "seed": 2001,
+    "direction": "right",
+    "result": "success",
+    "progress": 2.955519255375332,
+    "goal": 2.9763263765573127,
+    "steps": 240,
+    "braking_steps": 0
+  },
+  {
+    "seed": 2002,
+    "direction": "right",
+    "result": "success",
+    "progress": 3.457710060172455,
+    "goal": 3.478357640876915,
+    "steps": 282,
+    "braking_steps": 0
+  },
+  {
+    "seed": 2003,
+    "direction": "left",
+    "result": "success",
+    "progress": 3.4068184217719644,
+    "goal": 3.4260062952304704,
+    "steps": 281,
+    "braking_steps": 0
+  },
+  {
+    "seed": 2004,
+    "direction": "left",
+    "result": "success",
+    "progress": 3.0253500048766266,
+    "goal": 3.0534519421481834,
+    "steps": 249,
+    "braking_steps": 0
+  },
+  {
+    "seed": 2005,
+    "direction": "left",
+    "result": "success",
+    "progress": 3.1436942650913737,
+    "goal": 3.1715145546010115,
+    "steps": 259,
+    "braking_steps": 0
+  },
+  {
+    "seed": 1000,
+    "direction": "straight",
+    "result": "success",
+    "progress": 1.0807788693007225,
+    "goal": 1.1,
+    "steps": 92,
+    "braking_steps": 0
+  },
+  {
+    "seed": 1001,
+    "direction": "straight",
+    "result": "success",
+    "progress": 1.080853251971572,
+    "goal": 1.1,
+    "steps": 92,
+    "braking_steps": 0
+  },
+  {
+    "seed": 1002,
+    "direction": "straight",
+    "result": "success",
+    "progress": 1.0806986613372223,
+    "goal": 1.1,
+    "steps": 92,
+    "braking_steps": 0
+  }
+]

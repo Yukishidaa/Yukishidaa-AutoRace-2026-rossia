@@ -40,6 +40,9 @@ class Panel:
             690 / (np.ptp(e.route[:, 0]) + e.width),
             (354 if e.geometry else 422) / (np.ptp(e.route[:, 1]) + e.width),
         )
+        if e.layout == "single_random":
+            self.center = e.at(e.start + e.goal / 2)[:2]
+            self.scale = 270
         page = Image.new("RGB", (1100, 680), "#0a111c")
         p = ImageDraw.Draw(page)
         label(p, (25, 18), "AutoRace", 25, MINT, True)
@@ -79,6 +82,7 @@ class Panel:
             GRAY,
         )
         self.bg = np.array(page)
+        self.base = self.bg.copy() if e.layout == "single_random" else None
         path = self.xy(e.route)
         # White outer edge, yellow inner edge, asphalt and dashed centreline.
         for color, pad in [((240, 244, 251), 0), ((43, 59, 76), -6)]:
@@ -145,6 +149,10 @@ class Panel:
         cv2.fillConvexPoly(image, self.xy(transform(e.hull, e.pose)), (239, 248, 255), cv2.LINE_AA)
         tail, head = self.xy(transform(np.array([[-0.15, 0], [0.045, 0]]), e.pose))
         cv2.arrowedLine(image, tail, head, (18, 43, 61), 3, cv2.LINE_AA, tipLength=0.4)
+        if self.base is not None:
+            viewport = self.base.copy()
+            viewport[148:538, 27:744] = image[148:538, 27:744]
+            image = viewport
         page = Image.fromarray(image)
         p = ImageDraw.Draw(page)
         label(p, (1070, 24), e.display_mode, 16, AMBER, True, "ra")
@@ -159,6 +167,7 @@ class Panel:
             "braking_obstacle": "блок",
             "braking_corridor": "граница",
             "stop": "стоп",
+            "stalled": "остановка",
             "success": "финиш",
             "timeout": "лимит",
         }.get(e.result or e.reason, e.result or e.reason)
