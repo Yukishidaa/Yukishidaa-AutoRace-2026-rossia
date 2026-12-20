@@ -4,7 +4,7 @@ from ament_index_python.packages import PackageNotFoundError, get_package_prefix
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import LaunchConfiguration
+from launch.substitutions import EqualsSubstitution, IfElseSubstitution, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 import yaml
@@ -96,7 +96,6 @@ def selected_controller(context):
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('motion_profile', default_value='baseline', choices=['baseline', 'cruise', 'smooth', 'steady', 'flow', 'fast']),
         DeclareLaunchArgument('controller', default_value='pure_pursuit', choices=['pure_pursuit', 'mppi']),
         DeclareLaunchArgument('wait_for_green', default_value='true'),
         DeclareLaunchArgument('reliable_images', default_value='false', choices=['true', 'false']),
@@ -109,5 +108,13 @@ def generate_launch_description():
         DeclareLaunchArgument('fixture_route', default_value='[]', description='Test-only path in odom as JSON [[x,y],...]'),
         DeclareLaunchArgument('fixture_width', default_value='0.65'),
         DeclareLaunchArgument('params_file', default_value='', description='Override the bundled MPPI YAML'),
+        DeclareLaunchArgument(
+            'motion_profile',
+            default_value=IfElseSubstitution(
+                EqualsSubstitution(LaunchConfiguration('reference_mode'), 'local_road'),
+                IfElseSubstitution(EqualsSubstitution(LaunchConfiguration('params_file'), ''),
+                                   'fast', 'baseline'),
+                'baseline'),
+            choices=['baseline', 'cruise', 'smooth', 'steady', 'flow', 'fast']),
         OpaqueFunction(function=selected_controller),
     ])

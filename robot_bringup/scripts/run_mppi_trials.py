@@ -308,9 +308,9 @@ def run(case, root, wall_limit, footprint, params_file, gui=False, clear_after_s
         else:
             nav.extend(['reference_mode:=fixture', f'fixture_route:={json.dumps(case.route)}',
                         f'fixture_width:={case.width}'])
-        if cruise:
-            nav.append('motion_profile:=cruise')
-        elif params_file:
+        # Keep historical trials independent of the interactive launch default.
+        nav.append('motion_profile:=cruise' if cruise else 'motion_profile:=baseline')
+        if params_file and not cruise:
             nav.append(f'params_file:={params_file}')
         processes.append(spawn(nav, folder / 'mppi.log'))
         while time.monotonic() - started < wall_limit:

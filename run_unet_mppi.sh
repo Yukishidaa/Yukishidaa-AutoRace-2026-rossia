@@ -4,8 +4,12 @@ set -eo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source /opt/ros/lyrical/setup.bash
 source install/local_setup.bash
-mode=${1:-unet}
-profile=${2:-baseline}
+mode=${1:-local_road}
+default_profile=fast
+if [[ "$mode" == unet ]]; then default_profile=baseline; fi
+profile=${2:-$default_profile}
+missions=false
+if [[ "$profile" == fast || "$profile" == flow ]]; then missions=true; fi
 if [[ "$mode" != unet && "$mode" != local_road ]]; then
     echo "Usage: $0 [unet|local_road] [baseline|cruise|smooth|steady|flow|fast] [auto_gate] [auto_finish]" >&2
     exit 2
@@ -31,6 +35,6 @@ trap 'exit 143' TERM
 setsid "$python" robot_bringup/scripts/unet_masks.py "$model" --ros-args -p use_sim_time:=true -p reliable_images:="${RELIABLE_IMAGES:-true}" &
 masks=$!
 setsid ros2 launch robocar_controller robocar_navigation.launch.py \
-    controller:=mppi reliable_images:="${RELIABLE_IMAGES:-true}" reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-false}" auto_finish:="${4:-false}" &
+    controller:=mppi reliable_images:="${RELIABLE_IMAGES:-true}" reference_mode:="$mode" camera_timeout_s:=0.6 motion_profile:="$profile" auto_gate:="${3:-$missions}" auto_finish:="${4:-$missions}" &
 nav=$!
 wait -n "$masks" "$nav"
