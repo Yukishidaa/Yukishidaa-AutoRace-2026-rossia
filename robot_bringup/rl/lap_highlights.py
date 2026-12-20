@@ -15,6 +15,23 @@ from robocar_controller.mppi_geometry import transform
 
 def highlights(rows):
     chosen = {}
+    if rows[0].get("course", "oval") != "oval":
+        failures = [r for r in rows if r["result"] != "success"]
+        if failures:
+            r = min(failures, key=lambda r: float(r["progress_m"]) / float(r["length_m"]))
+            chosen[r["seed"]] = (r, "Незавершённый круг")
+        for key, op, title in [
+            ("min_margin_cm", min, "Ближе всего к краю"),
+            ("radius_m", min, "Самая тесная шпилька"),
+            ("max_s_angle_deg", max, "Резкая смена направления"),
+            ("bend_m", max, "Наибольший изгиб"),
+            ("length_m", max, "Самый длинный круг"),
+            ("time_s", min, "Самый быстрый круг"),
+        ]:
+            r = op(rows, key=lambda r: float(r[key]))
+            chosen.setdefault(r["seed"], (r, title))
+            if len(chosen) == 4:
+                return chosen.values()
     for key, op, title in [
         ("time_s", min, "Самый быстрый круг"),
         ("min_margin_cm", min, "Ближе всего к краю"),
@@ -39,7 +56,7 @@ def highlights(rows):
 class Replay:
     def __init__(self, folder, row, title):
         self.row, self.title = row, title
-        self.env = Track2D(stage="lap", layout="empty")
+        self.env = Track2D(stage="lap", layout="empty", course=row.get("course", "oval"))
         self.env.reset(seed=int(row["seed"]))
         with np.load(folder / (row["seed"] + ".npz")) as trace:
             assert np.array_equal(self.env.route, trace["route"])
@@ -66,13 +83,15 @@ class Replay:
         label(pen, (x + 449, y + 12), "№ " + self.row["seed"], 15, GRAY, False, "ra")
         page.paste(crop, (x + 10, y + 39))
         done = i == len(self.poses) - 1
-        result = "Финиш" if self.row["result"] == "success" else "Стоп"
+        result = {"timeout": "Лимит", "success": "Финиш", "outside": "Выезд"}.get(
+            self.row["result"], "Стоп"
+        )
         label(
             pen,
             (x + 16, y + 294),
             f"{result if done else 'В пути'}   {i / 10:.1f} с",
             15,
-            MINT if done else WHITE,
+            (MINT if result == "Финиш" else AMBER) if done else WHITE,
             True,
         )
         label(

@@ -37,7 +37,8 @@ class Panel:
         self.episode = e.episode
         self.center = (e.route.min(0) + e.route.max(0)) / 2
         self.scale = min(
-            690 / (np.ptp(e.route[:, 0]) + e.width), 422 / (np.ptp(e.route[:, 1]) + e.width)
+            690 / (np.ptp(e.route[:, 0]) + e.width),
+            (354 if e.geometry else 422) / (np.ptp(e.route[:, 1]) + e.width),
         )
         page = Image.new("RGB", (1100, 680), "#0a111c")
         p = ImageDraw.Draw(page)

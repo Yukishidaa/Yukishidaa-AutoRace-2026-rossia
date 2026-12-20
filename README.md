@@ -1,6 +1,6 @@
 # AutoRace 2026 · U-Net v2 и Nav2 MPPI
 
-[Все GIF](gifs/) · [100 кругов без препятствий](gifs/laps-100.gif)
+[Шпильки и S-повороты](gifs/hairpins-s-100.gif) · [Все GIF](gifs/) · [100 кругов без препятствий](gifs/laps-100.gif)
 
 [Интерактивный 2D-симулятор Gymnasium без ROS и Gazebo](robot_bringup/rl/2D.md) уже доступен для демонстрации. Первый пилот PPO на прямой завершён. [Движение](gifs/driving.gif) · [Прогресс](gifs/progress.gif)
 

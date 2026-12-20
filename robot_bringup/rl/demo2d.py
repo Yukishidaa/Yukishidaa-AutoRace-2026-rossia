@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import time
 import numpy as np
-from track2d import Track2D, STAGES, LAYOUTS
+from track2d import Track2D, STAGES, LAYOUTS, COURSES
 
 
 def follow(obs):
@@ -16,6 +16,7 @@ def follow(obs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["show", "headless", "rgb", "gui"], default="show")
+    parser.add_argument("--course", choices=COURSES, default="oval")
     parser.add_argument("--stage", choices=STAGES, default="lap")
     parser.add_argument("--layout", choices=LAYOUTS, default="blocked")
     parser.add_argument("--driver", choices=["mix", "random", "follow"], default="mix")
@@ -27,10 +28,16 @@ def main():
     args = parser.parse_args()
     if min(args.steps, args.episodes) < 1:
         parser.error("Use positive counts")
+    if args.course != "oval" and (args.stage != "lap" or args.layout != "empty"):
+        parser.error("Use --stage lap --layout empty with technical courses")
     timed = args.mode != "show"
     render = {"headless": None, "rgb": "rgb_array"}.get(args.mode, "human")
     env = Track2D(
-        stage=args.stage, layout=args.layout, render_mode=render, pace=0 if timed else args.pace
+        stage=args.stage,
+        layout=args.layout,
+        course=args.course,
+        render_mode=render,
+        pace=0 if timed else args.pace,
     )
     durations = []
     resets = []

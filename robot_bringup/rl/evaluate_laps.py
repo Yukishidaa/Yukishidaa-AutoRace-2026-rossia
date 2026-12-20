@@ -30,8 +30,9 @@ def init_worker(folder):
 
 
 @torch.inference_mode()
-def lap(seed):
-    env = Track2D(stage="lap", layout="empty", max_steps=1800, speed=0.12, noise=0.0)
+def lap(task):
+    seed, course = task
+    env = Track2D(stage="lap", layout="empty", max_steps=1800, speed=0.12, noise=0.0, course=course)
     obs, _ = env.reset(seed=seed)
     assert not env.blocks
     states = [env.pose.copy()]
@@ -39,12 +40,14 @@ def lap(seed):
     center = env.route[:-1].astype(np.float32)
     direction = "CCW" if center[0, 1] < 0 else "CW"
     radius = abs(float(center[0, 1]))
+    events = []
     while not env.done:
         action, _ = policy.predict(obs, deterministic=True)
         obs, _, _, _, info = env.step(action)
         assert env.observation_space.contains(obs)
         causes[info["reason"]] += 1
         states.append(env.pose.copy())
+        events.append(info["reason"])
     poses = np.array(states)
     # Continuous distance to the closed reference polyline. Estimate clearance by
     # sampling the footprint perimeter at <= 1 cm intervals, not the padded guard.
@@ -65,10 +68,16 @@ def lap(seed):
         errors.append(distance(pose[:2]))
         margins.append(env.width / 2 - max(map(distance, transform(samples, pose))))
     np.savez_compressed(
-        output / f"{seed}.npz", poses=poses, errors=errors, margins=margins, route=env.route
+        output / f"{seed}.npz",
+        poses=poses,
+        errors=errors,
+        margins=margins,
+        route=env.route,
+        reasons=events,
     )
     env.close()
     return dict(
+        course=course,
         seed=seed,
         direction=direction,
         result=env.result,
@@ -77,9 +86,13 @@ def lap(seed):
         length_m=env.goal,
         progress_m=env.best,
         travel_m=np.linalg.norm(np.diff(poses[:, :2], axis=0), axis=1).sum(),
-        radius_m=radius,
+        radius_m=env.geometry.get("hairpin_m", radius),
+        min_s_radius_m=env.geometry.get("min_s_radius_m", ""),
+        max_s_angle_deg=env.geometry.get("max_s_angle_deg", ""),
         width_m=env.width,
-        bend_m=np.max(
+        bend_m=env.geometry["bend_m"]
+        if env.geometry
+        else np.max(
             np.abs(np.abs(center[:, 1]) - radius)[
                 (np.abs(center[:, 0]) < abs(center[0, 0])) & (center[:, 1] * center[0, 1] < 0)
             ]
@@ -97,7 +110,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--technical", action="store_true")
     args = parser.parse_args()
+    tasks = (
+        [(s, "double_s" if s % 2 else "single_s") for s in range(11000, 11100)]
+        if args.technical
+        else [(s, "oval") for s in range(10000, 10100)]
+    )
     args.folder.mkdir(parents=True, exist_ok=False)
     start = time.monotonic()
     weight_hash = hashlib.sha256(WEIGHTS.read_bytes()).hexdigest()
@@ -106,7 +125,7 @@ def main():
         max_workers=args.workers, initializer=init_worker, initargs=(args.folder,)
     ) as pool:
         with (args.folder / "laps.csv").open("w", newline="") as stream:
-            for row in pool.map(lap, range(10000, 10100)):
+            for row in pool.map(lap, tasks):
                 if not rows:
                     writer = csv.DictWriter(stream, fieldnames=row.keys(), lineterminator="\n")
                     writer.writeheader()

@@ -65,3 +65,34 @@ def test_braking_before_block():
     for _ in range(65):
         _, _, _, _, info = env.step([1, 0])
     assert info["reason"] == "braking_obstacle" and info["applied"] == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("course", ["single_s", "double_s"])
+def test_technical_course(course):
+    env = Track2D(course=course, layout="empty")
+    obs, _ = env.reset(seed=11001)
+    route = env.route.copy()
+    assert env.observation_space.contains(obs)
+    assert np.array_equal(route[0], route[-1])
+    assert np.array_equal(obs, env.reset(seed=11001)[0])
+    assert np.array_equal(route, env.route)
+    assert not env.blocks and 0.38 <= env.geometry["hairpin_m"] <= 0.57
+    assert 45 <= env.geometry["max_s_angle_deg"] <= 85
+    # Both curvature signs, including the transitions through each chicane.
+    delta = np.diff(route, axis=0)
+    angles = np.unwrap(np.arctan2(delta[:, 1], delta[:, 0]))
+    assert np.abs(np.diff(angles)).sum() > 2 * np.pi + (3 if course == "single_s" else 6)
+    assert env.observation_space.contains(env.step([1, 0])[0])
+    env.reset(seed=11002)
+    assert not np.array_equal(route, env.route)
+    env.close()
+
+
+def test_technical_validation_rejects_broken_strip():
+    from technical import validate_road
+
+    env = Track2D(course="single_s", layout="empty")
+    env.reset(seed=11000)
+    env.grid[:, env.grid.shape[1] // 2] = 100
+    with pytest.raises(ValueError):
+        validate_road(env)

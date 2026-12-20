@@ -14,11 +14,13 @@ from bootstrap import ROOT
 
 sys.path.insert(0, str(ROOT / "robocar_controller"))
 from robocar_controller.mppi_geometry import transform, footprint_in_grid, route_samples
+from technical import technical_circuit, validate_road
 from features import sections, lidar, frame, protect
 
 PHI = np.linspace(0, math.tau, 720)
 RAYS = np.column_stack((np.cos(PHI), np.sin(PHI)))
 BOX = np.array([[-1, -1], [1, -1], [1, 1], [-1, 1]]) * [0.0425, 0.09]
+COURSES = ("oval", "single_s", "double_s")
 STAGES = ("straight", "turn", "blocks", "lap")
 LAYOUTS = ("random", "original", "mirrored", "single", "blocked", "empty")
 
@@ -75,10 +77,13 @@ class Track2D(gym.Env):
         noise=0.0,
         pace=1,
         render_stride=1,
+        course="oval",
     ):
         super().__init__()
         if (
-            stage not in STAGES
+            course not in COURSES
+            or (course != "oval" and (stage != "lap" or layout != "empty"))
+            or stage not in STAGES
             or layout not in LAYOUTS
             or max_steps < 1
             or not 0 < speed <= 0.22
@@ -88,6 +93,7 @@ class Track2D(gym.Env):
             or pace < 0
         ):
             raise ValueError("Invalid 2D configuration")
+        self.course = course
         self.render_stride = render_stride
         self.stage, self.layout, self.speed, self.max_steps = stage, layout, speed, max_steps
         self.noise, self.render_mode, self.pace = noise, render_mode, pace
@@ -109,12 +115,18 @@ class Track2D(gym.Env):
         super().reset(seed=seed)
         rng = self.np_random
         self.episode += 1
-        self.route, a = circuit(rng)
+        self.geometry = {}
+        if self.course == "oval":
+            self.route, a = circuit(rng)
+        else:
+            self.route, self.geometry = technical_circuit(rng, self.course == "double_s")
+            a = -self.route[0, 0]
         self.spacing = np.linalg.norm(np.diff(self.route, axis=0), axis=1).mean()
         self.length = (len(self.route) - 1) * self.spacing
         self.width = rng.uniform(0.62, 0.68)
-        self.origin = np.array([-3.0, -3.0])
-        self.grid = np.full((300, 300), 100, np.uint8)
+        half = max(150, math.ceil((abs(self.route).max() + 1.0) / 0.02)) if self.geometry else 150
+        self.origin = np.full(2, -half * 0.02)
+        self.grid = np.full((2 * half, 2 * half), 100, np.uint8)
         cv2.polylines(
             self.grid,
             [np.floor((self.route - self.origin) / 0.02).astype(np.int32)],
@@ -122,6 +134,8 @@ class Track2D(gym.Env):
             0,
             int(self.width / 0.02) - 2,
         )
+        if self.geometry:
+            validate_road(self)
         self.start = 2 * a - 0.42 if self.stage == "turn" else 0.18
         self.goal = dict(
             straight=1.1, turn=self.length / 2 - 2 * a + 0.8, blocks=1.85, lap=self.length
