@@ -19,7 +19,7 @@ from std_msgs.msg import Bool, String
 from std_srvs.srv import SetBool
 from tf2_ros import Buffer, TransformException, TransformListener
 
-from .mppi_geometry import braking_poses, footprint_hits, footprint_in_grid, transform, yaw
+from .mppi_geometry import braking_guard, transform, yaw
 from .finish import Finish
 from .gate import CameraGate
 from .timed_samples import TimedSamples
@@ -426,15 +426,8 @@ class MppiGuard(Node):
                                       fast=self.params.get('fast_motion', False))
         scan_age = max(0.0, (now - Time.from_msg(scan.header.stamp).nanoseconds) * 1e-9)
         delay = self.params['reaction_time'] + scan_age
-        for linear, angular in (actual, (v, w)):
-            for projected in braking_poses(pose, linear, angular, delay,
-                                           self.params['linear_brake'], self.params['angular_brake']):
-                hull = transform(self.hull, projected)
-                if not footprint_in_grid(hull, grid, origin, info.resolution):
-                    return 0.0, 0.0, 'braking_corridor'
-                if footprint_hits(points, hull):
-                    return 0.0, 0.0, 'braking_obstacle'
-        return v, w, 'run'
+        return braking_guard(pose, actual, (v, w), self.hull, points, grid, origin, info.resolution,
+                             delay, self.params['linear_brake'], self.params['angular_brake'])
 
     def last_resolved_scan(self, now, steady):
         # A scan can arrive before its bracketing odometry transform. Keep the

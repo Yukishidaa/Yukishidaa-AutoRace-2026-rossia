@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "folder": "recordings/gym-visible-04",
+    "gui": true,
+    "episodes": 1,
+    "steps": 100,
+    "stage": "blocks",
+    "domain": 87,
+    "layout": "blocked",
+    "seed": 42
+  },
+  "steps": 100,
+  "wall_s": 22.593551399999797,
+  "steps_per_s": 4.5665219655939975,
+  "including_reset_per_s": 4.4260416713417134,
+  "step_ms_p50_p95": [
+    215.6069135000962,
+    251.8762112500781
+  ],
+  "reset_s_p50_p95": [
+    0.6288964029999988,
+    0.6288964029999988
+  ],
+  "episodes": [
+    {
+      "steps": 100,
+      "score": 7.050617955661243,
+      "reason": "run",
+      "result": "",
+      "request": [
+        0.09899999856948852,
+        0.0
+      ],
+      "applied": [
+        0.09899999856948852,
+        0.0
+      ],
+      "progress": 0.743557286499167
+    }
+  ]
+}

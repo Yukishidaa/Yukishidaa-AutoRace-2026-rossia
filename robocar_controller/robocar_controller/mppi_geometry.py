@@ -139,3 +139,16 @@ def has_connected_progress(costs, origin, resolution, start, route, radius):
         return False
     component = labels[y[0], x[0]]
     return bool(component and np.any(labels[y[1:][valid[1:]], x[1:][valid[1:]]] == component))
+
+
+def braking_guard(pose, actual, requested, footprint, points, grid, origin, resolution,
+                  delay, linear_brake, angular_brake):
+    """Common last braking check for the ROS guard and synchronous Gazebo steps."""
+    for linear, angular in (actual, requested):
+        for projected in braking_poses(pose, linear, angular, delay, linear_brake, angular_brake):
+            hull = transform(footprint, projected)
+            if not footprint_in_grid(hull, grid, origin, resolution):
+                return 0.0, 0.0, 'braking_corridor'
+            if footprint_hits(points, hull):
+                return 0.0, 0.0, 'braking_obstacle'
+    return *requested, 'run'

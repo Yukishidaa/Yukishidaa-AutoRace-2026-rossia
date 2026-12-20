@@ -1,6 +1,8 @@
 # AutoRace 2026 · U-Net v2 и Nav2 MPPI
 
-Рабочая ветка `codex/neural-navigation` для ROS 2 Lyrical и Gazebo Jetty. Робот строит локальную карту по передней камере и одометрии, использует лидар для объезда и торможения, ждёт зелёного, останавливается у закрытого шлагбаума и за финишем. Геометрия мира доступна только стенду испытаний. Парковка и отдельная зона обязательного торможения ещё требуют реализации. Проверки на Orange Pi и физическом роботе впереди.
+В ветке `codex/rl-navigation` подготовлена [среда Gymnasium с визуальной панелью](robot_bringup/rl/README.md). [Видео поворота](robot_bringup/rl/examples/turn.mp4) · [Остановка перед блоками](robot_bringup/rl/examples/blocked.mp4) · [План RL](RL_PLAN.md). В демонстрациях используется тестовый сценарий, обучение PPO ещё не запускалось.
+
+Базовая версия из `codex/neural-navigation` для ROS 2 Lyrical и Gazebo Jetty. Робот строит локальную карту по передней камере и одометрии, использует лидар для объезда и торможения, ждёт зелёного, останавливается у закрытого шлагбаума и за финишем. Геометрия мира доступна только стенду испытаний. Парковка и отдельная зона обязательного торможения ещё требуют реализации. Проверки на Orange Pi и физическом роботе впереди.
 
 [Задачи команды](TEAM_TASKS.md) · [Устройство системы](ARCHITECTURE.md) · [Параметры контроллера](robocar_controller/README.md) · [Журнал заездов](EXPERIMENTS.md) · [План](ROADMAP.md)
 
@@ -15,7 +17,7 @@
 Клонируйте репозиторий **непосредственно в корень отдельного workspace**: `run_unet_mppi.sh` ожидает `install/` рядом со скриптом. Веса v2 находятся в репозитории, отдельное обучение не требуется.
 
 ```bash
-git clone --branch codex/neural-navigation https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git autorace-neural
+git clone --branch codex/rl-navigation https://github.com/Yukishidaa/Yukishidaa-AutoRace-2026-rossia.git autorace-neural
 cd autorace-neural
 source /opt/ros/lyrical/setup.bash
 sudo apt update
