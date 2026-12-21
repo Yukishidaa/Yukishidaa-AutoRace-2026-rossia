@@ -1,0 +1,12 @@
+{
+  "weights": {
+    "phase-2.zip": "7525861f1b22e59f7b814d3fd0711a4c80bde706a49fe5ba6bb2f8388d7c01b4",
+    "pace.npz": "34af9e4b09253746627ac4bfc0e63c0012d89e8df72b7dc736685ac2f4ef26fc"
+  },
+  "results": {
+    "success": 13,
+    "held": 11
+  },
+  "blocks": 109,
+  "steps": 17345
+}

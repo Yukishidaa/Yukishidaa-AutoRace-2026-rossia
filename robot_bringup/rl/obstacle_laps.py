@@ -44,11 +44,11 @@ def scene(seed):
     raise ValueError(seed)
 
 
-def setup(folder):
+def setup(folder, weights=FILES[0]):
     global model, folder_out, pace
     torch.set_num_threads(1)
     cv2.setNumThreads(1)
-    model = PPO.load(FILES[0], device="cpu")
+    model = PPO.load(weights, device="cpu")
     pace = Pace(FILES[1])
     folder_out = folder
 
@@ -112,19 +112,28 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--workers", type=int, default=6)
+    parser.add_argument("--model", type=Path, default=FILES[0])
+    parser.add_argument("--start", type=int, default=71000)
+    parser.add_argument("--count", type=int, default=100)
     a = parser.parse_args()
+    if a.count < 1 or a.start < 0:
+        parser.error("Invalid lap range")
+    paths = [a.model, FILES[1]]
     a.folder.mkdir(parents=True)
-    hashes = {str(f.relative_to(HERE)): hashlib.sha256(f.read_bytes()).hexdigest() for f in FILES}
+    hashes = {f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in paths}
     rows = []
     with ProcessPoolExecutor(
-        a.workers, mp_context=mp.get_context("spawn"), initializer=setup, initargs=(a.folder,)
+        a.workers,
+        mp_context=mp.get_context("spawn"),
+        initializer=setup,
+        initargs=(a.folder, a.model),
     ) as pool:
-        for r in pool.map(lap, range(71000, 71100)):
+        for r in pool.map(lap, range(a.start, a.start + a.count)):
             rows.append(r)
             if len(rows) % 10 == 0:
                 print(len(rows), Counter(x["result"] for x in rows))
-    assert len({r["route_hash"] for r in rows}) == 100
-    assert all(hashlib.sha256((HERE / k).read_bytes()).hexdigest() == v for k, v in hashes.items())
+    assert len({r["route_hash"] for r in rows}) == a.count
+    assert all(hashlib.sha256(f.read_bytes()).hexdigest() == hashes[f.name] for f in paths)
     with (a.folder / "laps.csv").open("w", newline="") as out:
         writer = csv.DictWriter(out, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()

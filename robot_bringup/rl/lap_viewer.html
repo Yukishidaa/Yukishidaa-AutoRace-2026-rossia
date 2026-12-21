@@ -1,0 +1,88 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoRace · Сравнение кругов</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1521;color:#edf5fd;font:16px system-ui;margin:0 auto;padding:3vw;max-width:1450px}
+h1{font-size:clamp(24px,3vw,40px);margin:.3em 0}small{color:#61ecc1;letter-spacing:2px}
+p,output{color:#a7bacb}nav,section,footer,header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:20px 0}
+button,select{background:#1d3043;color:white;padding:11px 15px;border:1px solid #38516a;border-radius:10px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#59efc1}article{flex:1 1 400px;background:#112235;padding:16px;border-radius:18px}
+header{margin:0 0 8px;justify-content:space-between;font-size:18px}canvas{width:100%;display:block}
+input{flex:1;min-width:100px;accent-color:#59efc1}#play{background:#59efc1;color:#091925;min-width:125px;font-weight:bold}
+output{font-variant-numeric:tabular-nums}strong{color:#ffbd61}button:disabled{opacity:.45}
+</style>
+<small>AUTORACE &nbsp; / &nbsp; GYMNASIUM 2D</small>
+<h1>Полные круги до и после обучения</h1>
+<p id="summary"></p>
+<nav><select id="group" aria-label="Исход"></select><button id="prev" aria-label="Предыдущий круг">←</button><select id="seed" aria-label="Трасса"></select><button id="next" aria-label="Следующий круг">→</button><output id="meta"></output></nav>
+<section>
+<article><header>Исходная PPO + Pace <output></output></header><canvas width="920" height="550"></canvas></article>
+<article><header>После обучения <output></output></header><canvas width="920" height="550"></canvas></article>
+</section>
+<footer><button id="play">Старт</button><input id="time" type="range" min="0" value="0" aria-label="Время"><output id="clock"></output>
+<select id="rate" aria-label="Скорость"><option value="1">×1</option><option value="4">×4</option><option selected value="10">×10</option><option value="20">×20</option></select></footer>
+<p>Оранжевые прямоугольники — блоки. <strong>Жёлтое кольцо</strong> отмечает торможение защиты. После завершения заезда робот остаётся в последней записанной позе.</p>
+<p>Обе модели стартуют в одинаковых условиях. Время на шкале общее, один шаг равен 0,1 с. Положение и разметка показаны по записям симулятора.</p>
+<script>
+const data=/*DATA*/[];
+const el=id=>document.getElementById(id), group=el('group'),seed=el('seed'),time=el('time'),play=el('play')
+const ok=r=>r.result==='success', code=d=>2*Number(ok(d.runs[0]))+Number(ok(d.runs[1]))
+let lap,tick=0,playing=false,previous=0
+el('summary').textContent=data.length+' трасс   ·   Финиши до обучения — '+data.filter(d=>ok(d.runs[0])).length+'   ·   После — '+data.filter(d=>ok(d.runs[1])).length
+for(const [id,title] of [[-1,'Все трассы'],[1,'Новые финиши'],[2,'Потерянные финиши'],[3,'Оба финишировали'],[0,'Оба остановились']]){
+ const n=data.filter(d=>id<0||code(d)===id).length
+ if(n)group.add(new Option(title+'  ·  '+n,id))
+}
+function render(){
+ time.value=Math.floor(tick)
+ el('clock').textContent=(time.value/10).toFixed(1)+' / '+(time.max/10).toFixed(1)+' с'
+ document.querySelectorAll('article').forEach((panel,j)=>{
+ const c=panel.querySelector('canvas').getContext('2d'), r=lap.runs[j], i=Math.min(+time.value,r.poses.length-1)
+ const p=r.poses[i], done=i===r.poses.length-1, brake=r.stops.includes(i), color=j?'#59efc1':'#83bcff'
+ const out=panel.querySelector('output')
+ out.textContent=(done?(ok(r)?'Финиш':'Стоп'):brake?'Защита':'В пути')+' · '+(i/10).toFixed(1)+' с'
+ out.style.color=brake||done&&!ok(r)?'#ffbd61':color
+ c.clearRect(0,0,920,550)
+ c.save()
+ const xs=lap.route.map(p=>p[0]),ys=lap.route.map(p=>p[1]), x=Math.min(...xs),y=Math.min(...ys), w=Math.max(...xs)-x,h=Math.max(...ys)-y
+ const s=Math.min(880/(w+lap.width),510/(h+lap.width))
+ c.translate(460,275);c.scale(s,-s);c.translate(-x-w/2,-y-h/2)
+ function path(pts,width,stroke,close){
+ c.beginPath();for(const [a,b] of pts)c.lineTo(a,b)
+ if(close)c.closePath()
+ c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin='round';c.stroke()
+ }
+ path(lap.route,lap.width+.025,'#d7e3ef',true);path(lap.route,lap.width,'#34485d',true)
+ c.setLineDash([.08,.08]);path(lap.route,.013,'#8293a8',true);c.setLineDash([])
+ for(const [a,b,t] of lap.blocks){c.save();c.translate(a,b);c.rotate(t);c.fillStyle='#ff7849';c.fillRect(-.0425,-.09,.085,.18);c.restore()}
+ path(r.poses.slice(0,i+1),.033,color,false)
+ c.translate(p[0],p[1]);c.rotate(p[2])
+ if(brake){c.beginPath();c.arc(0,0,.24,0,7);c.strokeStyle='#ffbd61';c.stroke()}
+ c.beginPath();for(const [a,b] of [[-.213,-.084],[-.0425,-.1079],[.0425,-.1079],[.066,-.084],[.066,.084],[.0425,.1079],[-.0425,.1079],[-.213,.084]])c.lineTo(a,b)
+ c.closePath();c.fillStyle='white';c.fill()
+ path([[-.16,0],[.018,0],[-.045,.05],[.018,0],[-.045,-.05]],.024,'#102031',false)
+ c.restore()
+ })
+}
+function stop(){cancelAnimationFrame(request);playing=false;play.textContent='Старт'}
+function loadLap(){
+ stop();lap=data.find(d=>d.seed===+seed.value);tick=0
+ el('meta').textContent=lap.length+' м   ·   Блоков '+lap.blocks.length+'   ·   S-связок '+lap.bends
+ time.max=Math.max(...lap.runs.map(r=>r.poses.length-1));render()
+}
+group.onchange=()=>{seed.replaceChildren();for(const d of data)if(+group.value<0||code(d)===+group.value)seed.add(new Option('№ '+d.seed,d.seed));loadLap()}
+seed.onchange=loadLap
+function change(delta){seed.selectedIndex=(seed.selectedIndex+delta+seed.length)%seed.length;loadLap()}
+el('prev').onclick=()=>change(-1);el('next').onclick=()=>change(1)
+time.oninput=()=>{tick=+time.value;render()}
+function frame(now){
+ if(!playing)return
+ tick=Math.min(+time.max,tick+(now-previous)*el('rate').value/100);previous=now;render()
+ if(tick>=+time.max)stop();else request=requestAnimationFrame(frame)
+}
+let request
+play.onclick=()=>{if(playing){stop();return}if(tick>=+time.max)tick=0
+ playing=true;play.textContent='Пауза';previous=performance.now();request=requestAnimationFrame(frame)}
+if(group.querySelector('option[value="1"]'))group.value='1'
+group.onchange()
+</script></html>
