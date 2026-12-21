@@ -1,0 +1,61 @@
+{
+  "before": {
+    "results": {
+      "success": 67,
+      "held": 33
+    },
+    "finished_after_braking": 48,
+    "brakes": 504,
+    "finishes_by_course": {
+      "single_s": 36,
+      "double_s": 31
+    },
+    "last_stop": {
+      "braking_obstacle": 20,
+      "braking_corridor": 13
+    }
+  },
+  "after": {
+    "results": {
+      "success": 61,
+      "held": 39
+    },
+    "finished_after_braking": 41,
+    "brakes": 577,
+    "finishes_by_course": {
+      "single_s": 31,
+      "double_s": 30
+    },
+    "last_stop": {
+      "braking_obstacle": 21,
+      "braking_corridor": 18
+    }
+  },
+  "common": 55,
+  "common_times": [
+    95.06545454545457,
+    94.6
+  ],
+  "gained": [
+    "83040",
+    "83045",
+    "83082",
+    "83084",
+    "83085",
+    "83089"
+  ],
+  "lost": [
+    "83006",
+    "83013",
+    "83014",
+    "83015",
+    "83035",
+    "83036",
+    "83046",
+    "83054",
+    "83060",
+    "83066",
+    "83075",
+    "83076"
+  ]
+}

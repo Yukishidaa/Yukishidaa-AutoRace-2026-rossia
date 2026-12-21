@@ -1,0 +1,26 @@
+{
+  "before": {
+    "samples": 42723,
+    "near_edge_pct": 2.1978793624043256,
+    "margin_p05_cm": 6.944272041320801,
+    "return_samples": 8189,
+    "return_error_cm": 3.6963295719912677,
+    "within_5cm_pct": 71.0098913176212
+  },
+  "after": {
+    "samples": 42723,
+    "near_edge_pct": 2.539615663694029,
+    "margin_p05_cm": 6.485280990600587,
+    "return_samples": 8189,
+    "return_error_cm": 3.8735397433532874,
+    "within_5cm_pct": 68.79960923189644
+  },
+  "old-reward": {
+    "samples": 42723,
+    "near_edge_pct": 2.921143178147602,
+    "margin_p05_cm": 6.246211051940918,
+    "return_samples": 8189,
+    "return_error_cm": 4.012473126862286,
+    "within_5cm_pct": 65.6856759067041
+  }
+}

@@ -62,8 +62,8 @@ def check_weights(folder, model):
             raise ValueError(f"{folder} was evaluated with different weights: {path}")
 
 
-def select(root):
-    data = audit([root / f"val-{i}" for i in range(4)], 77000, 24)
+def select(root, val_start=77000, val_count=24):
+    data = audit([root / f"val-{i}" for i in range(4)], val_start, val_count)
     for i in range(4):
         check_weights(root / f"val-{i}", root / f"phase-{i}.zip" if i else FILES[0])
     scores = list(map(score, data))
@@ -83,11 +83,11 @@ def compare(root, start=80000):
     check_weights(root / "after", seeds.parent / "best-trained.zip")
     training = json.loads(seeds.read_text())
     assert all(72000 <= n < 76000 for n in training)
-    assert not set(range(start, start + 100)).intersection(training + list(range(77000, 77024)))
+    assert not set(range(start, start + 100)).intersection(training)
     if (seeds.parent / "val-0" / "laps.csv").exists():
-        assert not (
-            {r["route_hash"] for r in a} & {r["route_hash"] for r in rows(seeds.parent / "val-0")}
-        )
+        validation = rows(seeds.parent / "val-0")
+        assert not ({r["seed"] for r in a} & {r["seed"] for r in validation})
+        assert not ({r["route_hash"] for r in a} & {r["route_hash"] for r in validation})
     same = [(x, y) for x, y in zip(a, b) if x["result"] == y["result"] == "success"]
     times = [np.mean([float(pair[i]["time_s"]) for pair in same]) for i in (0, 1)]
 
@@ -120,7 +120,13 @@ if __name__ == "__main__":
     p.add_argument("folder", type=Path)
     p.add_argument("mode", choices=("select", "compare"))
     p.add_argument("--start", type=int, default=80000)
+    p.add_argument("--val-start", type=int, default=77000)
+    p.add_argument("--val-count", type=int, default=24)
     args = p.parse_args()
-    result = select(args.folder) if args.mode == "select" else compare(args.folder, args.start)
+    result = (
+        select(args.folder, args.val_start, args.val_count)
+        if args.mode == "select"
+        else compare(args.folder, args.start)
+    )
     (args.folder / (args.mode + ".json")).write_text(json.dumps(result, indent=2) + "\n")
     print(result)

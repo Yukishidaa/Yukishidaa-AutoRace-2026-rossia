@@ -11,10 +11,12 @@ from stable_baselines3.common.monitor import Monitor
 from obstacle_laps import FILES, PPO, Pace, scene
 from lap_report import location
 from train import Journal
+from lane_reward import LaneReward, shaping
 
 
 class FullLap(gym.Env):
-    def __init__(self):
+    def __init__(self, lane=False):
+        self.lane = lane
         sample, _, _ = scene(72000)
         self.observation_space = sample.observation_space
         self.action_space = sample.action_space
@@ -40,6 +42,8 @@ class FullLap(gym.Env):
             raise RuntimeError("Training seed range exhausted")
         self.env = env
         self.positions = pos
+        if self.lane:
+            self.reward_map = LaneReward(env, pos)
         self.passed = 0
         self.pace.reset()
         self.episodes.append(s)
@@ -47,6 +51,7 @@ class FullLap(gym.Env):
 
     def step(self, action):
         e = self.env
+        previous = e.best
         obs, r, term, trunc, info = e.step(self.pace.action(e, action))
         if self.pace.failures >= 12 and not e.done:
             assert e.applied == (0.0, 0.0)
@@ -54,6 +59,8 @@ class FullLap(gym.Env):
             info["result"] = e.result = "held"
             r = -5.0
         if not e.done:
+            if self.lane:
+                r += shaping(*self.reward_map.measures(e.pose, e.progress), e.best - previous)
             if e.reason.startswith("braking_"):
                 r -= 0.20
             if (
@@ -69,11 +76,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("--train", action="store_true", required=True)
+    parser.add_argument("--lane", action="store_true")
     args = parser.parse_args()
     args.folder.mkdir(parents=True)
     cv2.setNumThreads(1)
     torch.set_num_threads(1)
-    env = Monitor(FullLap())
+    env = Monitor(FullLap(lane=args.lane))
     model = PPO.load(FILES[0], env=env, device="cpu", seed=1701, learning_rate=2e-5, verbose=0)
     # Explore close to the already trained steering policy.
     with torch.no_grad():

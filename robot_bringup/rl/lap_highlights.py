@@ -90,7 +90,7 @@ class Replay:
             )
         self.path = self.panel.xy(self.poses[:, :2])
 
-    def draw(self, page, x, y, step):
+    def draw(self, page, x, y, step, lane=None):
         i = min(step, len(self.poses) - 1)
         pose = self.poses[i]
         image = self.panel.bg.copy()
@@ -114,6 +114,8 @@ class Replay:
         status = "В пути"
         if self.obstacles and self.braking[i]:
             status = "Защита"
+        if lane is not None and lane[i, 2] and not self.braking[i]:
+            status = "К центру"
         fraction = (
             (self.progress[i] if not done or result != "Финиш" else 1.0)
             if self.obstacles
@@ -130,11 +132,13 @@ class Replay:
         label(
             pen,
             (x + 448, y + 294),
-            f"Блоков {len(self.env.blocks)}   •   {fraction:.0%}"
+            f"До края ≈ {100 * lane[i, 0]:.0f} см   •   {fraction:.0%}"
+            if lane is not None
+            else f"Блоков {len(self.env.blocks)}   •   {fraction:.0%}"
             if self.obstacles
             else f"Мин. зазор   {self.gap[: i + 1].min():.1f} см",
             15,
-            AMBER,
+            AMBER if lane is None or lane[i, 0] < 0.06 else MINT,
             False,
             "ra",
         )

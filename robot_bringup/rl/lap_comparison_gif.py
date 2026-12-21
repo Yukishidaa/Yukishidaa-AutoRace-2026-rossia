@@ -6,6 +6,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from lap_highlights import Replay, label, WHITE, MINT, GRAY
 from compare_laps import rows
+from lane_reward import LaneReward
 
 
 def examples(before, after):
@@ -32,6 +33,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--lane", action="store_true")
     a = parser.parse_args()
     folders = [a.folder / "before", a.folder / "after"]
     chosen = examples(*map(rows, folders))
@@ -41,6 +43,17 @@ def main():
         for pair in chosen
         for f, r, title in zip(folders, pair, ["До обучения на кругах", "После обучения на кругах"])
     ]
+    lanes = [None] * len(panels)
+    if a.lane:
+        for j, r in enumerate(panels):
+            with np.load(folders[j % 2] / (r.row["seed"] + ".npz")) as trace:
+                metric = LaneReward(r.env, trace["positions"])
+                lanes[j] = np.asarray(
+                    [
+                        metric.measures(pose, s)
+                        for pose, s in zip(r.poses, trace["progress"], strict=True)
+                    ]
+                )
     end = max(len(r.poses) - 1 for r in panels)
     pauses = set()
     for r in panels:
@@ -55,11 +68,13 @@ def main():
         label(pen, (18, 14), "PPO + Pace    /    Полный круг", 21, MINT, True)
         label(pen, (950, 17), "Одинаковые старты   •   2D", 16, WHITE, True, "ra")
         for j, r in enumerate(panels):
-            r.draw(page, 14 + j % 2 * 477, 58 + j // 2 * 354, step)
+            r.draw(page, 14 + j % 2 * 477, 58 + j // 2 * 354, step, lanes[j])
         label(
             pen,
             (20, 771),
-            "Оранжевый круг отмечает торможение защиты. Время указано в секундах симуляции.",
+            "Кольцо — торможение защиты. «К центру» — участок оценки возврата. Зазор измерен по всему корпусу."
+            if a.lane
+            else "Оранжевый круг отмечает торможение защиты. Время указано в секундах симуляции.",
             15,
             GRAY,
         )
