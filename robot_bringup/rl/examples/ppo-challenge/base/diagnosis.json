@@ -1,0 +1,146 @@
+[
+  {
+    "seed": 28001,
+    "gap_cm": 47.99,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 8,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28005,
+    "gap_cm": 52.79,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 7,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28006,
+    "gap_cm": 47.97,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 7,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28016,
+    "gap_cm": 47.99,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 8,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28018,
+    "gap_cm": 46.76,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 8,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28046,
+    "gap_cm": 47.99,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 8,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28049,
+    "gap_cm": 45.6,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 9,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28054,
+    "gap_cm": 47.98,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 6,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  },
+  {
+    "seed": 28080,
+    "gap_cm": 46.76,
+    "first_hit": [
+      2
+    ],
+    "last_hit": [
+      2
+    ],
+    "first_speed": 0.12,
+    "repeated_brakes": 8,
+    "inside_margin": false,
+    "from_rest": "braking_obstacle",
+    "slow_probe": "run",
+    "final_speed_request": 0.12
+  }
+]
