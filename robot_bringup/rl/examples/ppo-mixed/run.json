@@ -1,0 +1,25 @@
+{
+  "seed": 472,
+  "source": "ppo-block/final.zip",
+  "gaps": [
+    [
+      0.72,
+      1.0
+    ],
+    [
+      0.62,
+      0.9
+    ],
+    [
+      0.52,
+      0.8
+    ],
+    [
+      0.45,
+      0.7
+    ]
+  ],
+  "steps_per_phase": 10240,
+  "learning_rate": 5e-05,
+  "single_probability": 0.35
+}

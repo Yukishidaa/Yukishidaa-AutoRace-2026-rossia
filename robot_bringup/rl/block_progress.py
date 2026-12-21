@@ -27,8 +27,18 @@ def draw_episode(folder, episode, log, hull):
         assert str(rec["result"]) == log[episode - 1]["result"]
     offset = log[episode - 1]["step"] - len(states)
 
-    scale = 666 / goal
     pair = len(blocks) == 2
+    title = "PPO   /   Объезд двух блоков" if pair else "PPO   /   Объезд одного блока"
+    config_path = folder / "run.json"
+    config = json.loads(config_path.read_text()) if config_path.exists() else {}
+    scale = 666 / goal
+    if "steps_per_phase" in config:
+        # VecEnv resets before the phase change if an episode ends on a boundary.
+        elapsed = offset - (log[0]["step"] - log[0]["l"])
+        phase = max(0, elapsed - 1) // config["steps_per_phase"]
+        low, high = config["gaps"][phase]
+        title = f"PPO   /   Этап {phase + 1} из {len(config['gaps'])}   /   Интервал пар {low * 100:.0f}–{high * 100:.0f} см"
+        scale = 666 / 2.55
 
     def xy(p):
         return np.rint((p - start) * [scale, -scale] + [130, 242]).astype(np.int32)
@@ -38,7 +48,7 @@ def draw_episode(folder, episode, log, hull):
     label(
         p,
         (24, 18),
-        "PPO   /   Объезд двух блоков" if pair else "PPO   /   Объезд одного блока",
+        title,
         23,
         MINT,
         True,
