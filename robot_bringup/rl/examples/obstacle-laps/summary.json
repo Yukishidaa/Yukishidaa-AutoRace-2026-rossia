@@ -1,0 +1,12 @@
+{
+  "weights": {
+    "examples/ppo-mixed/best.zip": "93974853718c9d3733d7073313397da6dbcc4dfee607ac5b4d8dc49e9ac147b8",
+    "examples/ppo-pace/pace.npz": "34af9e4b09253746627ac4bfc0e63c0012d89e8df72b7dc736685ac2f4ef26fc"
+  },
+  "results": {
+    "success": 66,
+    "held": 34
+  },
+  "blocks": 451,
+  "steps": 78768
+}

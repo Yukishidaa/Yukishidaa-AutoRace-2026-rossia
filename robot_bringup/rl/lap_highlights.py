@@ -8,13 +8,26 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw
 
-from track2d import Track2D
+from track2d import BOX, Track2D
 from panel2d import Panel, WHITE, MINT, GRAY, AMBER, label
 from robocar_controller.mppi_geometry import transform
 
 
 def highlights(rows):
     chosen = {}
+    if "blocks" in rows[0]:
+        ok = [r for r in rows if r["result"] == "success"]
+        failed = [r for r in rows if r["result"] == "held"]
+        for group, key, op, title in [
+            (ok, "braking_steps", max, "Выход из остановки"),
+            (ok, "hairpin_m", min, "Тесная шпилька"),
+            (ok, "length_m", max, "Длинный круг"),
+            (failed, "progress_m", max, "Остановка защиты"),
+        ]:
+            candidates = [r for r in group if r["seed"] not in chosen]
+            r = op(candidates, key=lambda r: float(r[key]))
+            chosen[r["seed"]] = (r, title)
+        return chosen.values()
     if rows[0].get("course", "oval") != "oval":
         failures = [r for r in rows if r["result"] != "success"]
         if failures:
@@ -61,10 +74,20 @@ class Replay:
         with np.load(folder / (row["seed"] + ".npz")) as trace:
             assert np.array_equal(self.env.route, trace["route"])
             self.poses = trace["poses"]
-            self.gap = trace["margins"] * 100
+            self.obstacles = "blocks" in trace
+            if self.obstacles:
+                self.env.blocks = trace["blocks"]
+                self.progress = trace["progress"] / float(row["length_m"])
+                self.braking = np.r_[False, np.char.startswith(trace["reasons"], "braking_")]
+            else:
+                self.gap = trace["margins"] * 100
         assert len(self.poses) == int(row["steps"]) + 1
         self.panel = Panel(self.env)
         self.panel.background(self.env)
+        for block in self.env.blocks:
+            cv2.fillConvexPoly(
+                self.panel.bg, self.panel.xy(transform(BOX, block)), (255, 117, 69), cv2.LINE_AA
+            )
         self.path = self.panel.xy(self.poses[:, :2])
 
     def draw(self, page, x, y, step):
@@ -72,6 +95,8 @@ class Replay:
         pose = self.poses[i]
         image = self.panel.bg.copy()
         cv2.polylines(image, [self.path[: i + 1]], False, (89, 239, 193), 4, cv2.LINE_AA)
+        if self.obstacles and self.braking[i]:
+            cv2.circle(image, self.panel.xy(pose[:2]), 26, (255, 189, 97), 4, cv2.LINE_AA)
         hull = self.panel.xy(transform(self.env.hull, pose))
         cv2.fillConvexPoly(image, hull, (245, 250, 255), cv2.LINE_AA)
         tail, head = self.panel.xy(transform(np.array([[-0.16, 0], [0.045, 0]]), pose))
@@ -86,10 +111,18 @@ class Replay:
         result = {"timeout": "Лимит", "success": "Финиш", "outside": "Выезд"}.get(
             self.row["result"], "Стоп"
         )
+        status = "В пути"
+        if self.obstacles and self.braking[i]:
+            status = "Защита"
+        fraction = (
+            (self.progress[i] if not done or result != "Финиш" else 1.0)
+            if self.obstacles
+            else i / (len(self.poses) - 1)
+        )
         label(
             pen,
             (x + 16, y + 294),
-            f"{result if done else 'В пути'}   {i / 10:.1f} с",
+            f"{result if done else status}   {i / 10:.1f} с",
             15,
             (MINT if result == "Финиш" else AMBER) if done else WHITE,
             True,
@@ -97,7 +130,9 @@ class Replay:
         label(
             pen,
             (x + 448, y + 294),
-            f"Мин. зазор   {self.gap[: i + 1].min():.1f} см",
+            f"Блоков {len(self.env.blocks)}   •   {fraction:.0%}"
+            if self.obstacles
+            else f"Мин. зазор   {self.gap[: i + 1].min():.1f} см",
             15,
             AMBER,
             False,
@@ -105,7 +140,7 @@ class Replay:
         )
         pen.rounded_rectangle((x + 15, y + 323, x + 449, y + 327), radius=2, fill="#274051")
         pen.rounded_rectangle(
-            (x + 15, y + 323, x + 15 + round(434 * i / (len(self.poses) - 1)), y + 327),
+            (x + 15, y + 323, x + 15 + round(434 * fraction), y + 327),
             radius=2,
             fill=MINT,
         )
@@ -121,19 +156,46 @@ def main():
     assert len(rows) == 100
     replays = [Replay(args.folder, r, title) for r, title in highlights(rows)]
     print([(r.title, r.row["seed"]) for r in replays])
+    obstacles = "blocks" in rows[0]
     frames = []
     end = max(len(r.poses) - 1 for r in replays)
-    for step in [*range(0, end, 8), end]:
+    stops = set()
+    if obstacles:
+        for replay in replays:
+            for index in np.flatnonzero(replay.braking):
+                if not any(abs(index - s) < 15 for s in stops):
+                    stops.add(int(index))
+    steps = sorted(set(range(0, end, 8)) | stops | {end})
+    for step in steps:
         page = Image.new("RGB", (970, 803), "#0a111c")
         pen = ImageDraw.Draw(page)
-        label(pen, (18, 14), "AutoRace    /    PPO", 21, MINT, True)
-        label(pen, (950, 17), "4 из 100 трасс     •     2D     /     ×10", 16, WHITE, True, "ra")
+        label(
+            pen,
+            (18, 14),
+            "AutoRace    /    PPO + Pace" if obstacles else "AutoRace    /    PPO",
+            21,
+            MINT,
+            True,
+        )
+        label(
+            pen,
+            (950, 17),
+            "4 из 100 трасс    /    Пауза при торможении"
+            if obstacles
+            else "4 из 100 трасс     •     2D     /     ×10",
+            16,
+            WHITE,
+            True,
+            "ra",
+        )
         for j, replay in enumerate(replays):
             replay.draw(page, 14 + j % 2 * 477, 58 + j // 2 * 354, step)
         label(
             pen,
             (20, 771),
-            "Зелёный след — путь робота. Зазор измерен от корпуса до края полосы.",
+            "Оранжевые блоки — препятствия. Зелёная линия показывает путь робота."
+            if obstacles
+            else "Зелёный след — путь робота. Зазор измерен от корпуса до края полосы.",
             15,
             GRAY,
         )
@@ -145,7 +207,7 @@ def main():
         save_all=True,
         append_images=frames[1:],
         loop=0,
-        duration=[80] * (len(frames) - 1) + [2300],
+        duration=[580 if i in stops else 80 for i in steps[:-1]] + [2300],
         optimize=False,
     )
 

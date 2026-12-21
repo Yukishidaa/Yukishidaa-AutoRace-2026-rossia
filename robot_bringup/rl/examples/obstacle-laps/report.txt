@@ -1,0 +1,15 @@
+blocks Counter({'straight': 176, 's': 159, 'hairpin': 116}) results Counter({'success': 66, 'held': 34})
+course Counter({('single_s', 'success'): 36, ('double_s', 'success'): 30, ('double_s', 'held'): 20, ('single_s', 'held'): 14})
+blocks Counter({(3, 'success'): 19, (6, 'success'): 17, (5, 'success'): 17, (4, 'success'): 13, (6, 'held'): 10, (3, 'held'): 9, (5, 'held'): 8, (4, 'held'): 7})
+last_brake Counter({('braking_obstacle', 'success'): 44, ('braking_obstacle', 'held'): 23, ('', 'success'): 21, ('braking_corridor', 'held'): 11, ('braking_corridor', 'success'): 1})
+stops Counter({('hairpin', 'braking_obstacle'): 9, ('s', 'braking_obstacle'): 8, ('straight', 'braking_corridor'): 6, ('straight', 'braking_obstacle'): 6, ('s', 'braking_corridor'): 5})
+time 6234.1 94.45606060606063 93.30000000000001 77.0 120.7
+length 1097.5286862200987 10.975286862200987 10.746255247858027 8.37315366412582 14.416187335233207
+radius 47.768351206633945 0.47768351206633936 0.47123107841253487 0.3810248419242451 0.5656074078538244
+steps 78768 787.68 881.0 117 1207
+nearest 6.976213026342593 0.20518273606889983 0.20290345226000858 0.13218304854588628 0.4219583579116786
+distance 897.9242082557967 successful with braking 45
+[(71077, 4, 4, 'braking_corridor'), (71005, 3, 6, 'braking_obstacle'), (71029, 3, 5, 'braking_obstacle')]
+[(71091, 14.416187335233207, 5, 'braking_obstacle'), (71043, 13.665387917604821, 3, 'braking_obstacle'), (71062, 13.648389092171575, 6, 'braking_obstacle')]
+[(71044, 0.3820378667190908, 3, ''), (71020, 0.39180327267496134, 5, 'braking_obstacle'), (71066, 0.40136353824286763, 3, 'braking_obstacle')]
+[(71079, 11.890813322138424, 6, 'braking_obstacle'), (71008, 10.5687888402358, 4, 'braking_obstacle'), (71051, 9.896231761470238, 5, 'braking_obstacle')]
