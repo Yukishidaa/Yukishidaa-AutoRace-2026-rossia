@@ -35,7 +35,21 @@ def scene(folder, other, seed):
         cv2.fillConvexPoly(bg, xy(transform(BOX, b)), (255, 117, 69), cv2.LINE_AA)
     length = max(len(d["states"]) for d in data)
     title = {1: "Блок на повороте", 2: "Тесная пара", 3: "Три блока подряд"}[len(data[0]["blocks"])]
-    for i in [*range(0, length - 1, 7), length - 1]:
+    pace = data[1]["states"].shape[1] == 6
+    titles = {
+        "final": "PPO + выбор скорости",
+        "first": "После первого торможения",
+        "last": "Позднее восстановление",
+    }
+    samples = set(range(0, length - 1, 7)) | {length - 1}
+    pauses = set()
+    if pace:
+        for d in data:
+            stops = np.flatnonzero(d["states"][:, 5])
+            if len(stops):
+                pauses.add(int(stops[0]))
+                samples.update(range(max(0, int(stops[0]) - 2), min(length, int(stops[0]) + 12), 2))
+    for i in sorted(samples):
         page = Image.new("RGB", (980, 538), "#09121e")
         pen = ImageDraw.Draw(page)
         label(pen, (18, 15), title, 23, WHITE, True)
@@ -43,7 +57,12 @@ def scene(folder, other, seed):
         for j, d in enumerate(data):
             x = 14 + j * 480
             label(
-                pen, (x + 6, 60), ["Исходная PPO", "После дообучения"][j], 17, [GRAY, MINT][j], True
+                pen,
+                (x + 6, 60),
+                ["Исходная PPO", titles.get(other, "После дообучения")][j],
+                17,
+                [GRAY, MINT][j],
+                True,
             )
             arr = bg.copy()
             states = d["states"]
@@ -63,9 +82,18 @@ def scene(folder, other, seed):
             page.paste(Image.fromarray(arr), (x, 90))
             end = k == len(states) - 1
             if end:
-                status = {"success": "Финиш", "stalled": "Остановка защиты"}[str(d["result"])]
+                status = {
+                    "success": "Финиш",
+                    "stalled": "Остановка защиты",
+                    "held": "Остановка защиты",
+                    "timeout": "Лимит времени",
+                }[str(d["result"])]
             else:
                 status = "Торможение" if states[k, 3] == 0 else "Движение"
+                if pace and states[k, 3] == 0 and states[k, 4] != 0:
+                    status = "Поворот на месте"
+                if pace and states[k, 5]:
+                    status = "Стоп защиты"
             label(pen, (x + 6, 488), status, 17, AMBER if states[k, 3] == 0 else WHITE, True)
             label(
                 pen,
@@ -76,7 +104,7 @@ def scene(folder, other, seed):
                 False,
                 "ra",
             )
-        yield page, 1350 if i == length - 1 else 85
+        yield page, 1350 if i == length - 1 else (550 if i in pauses else 85)
 
 
 def main():
@@ -84,12 +112,13 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("other")
     parser.add_argument("output", type=Path)
-    parser.add_argument("seeds", type=int, nargs="+")
+    parser.add_argument("seeds", nargs="+", help="seed or variant/seed")
     a = parser.parse_args()
     frames = []
     times = []
     for seed in a.seeds:
-        for page, duration in scene(a.folder, a.other, seed):
+        variant, _, number = seed.rpartition("/")
+        for page, duration in scene(a.folder, variant or a.other, int(number)):
             frames.append(page.quantize(128, dither=Image.Dither.NONE))
             times.append(duration)
     frames[0].save(

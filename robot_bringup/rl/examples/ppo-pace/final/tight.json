@@ -1,0 +1,222 @@
+[
+  {
+    "seed": 66000,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66001,
+    "result": "success",
+    "steps": 230,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.105405406275311,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66002,
+    "result": "success",
+    "steps": 229,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66003,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.1090000006556511,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66004,
+    "result": "success",
+    "steps": 229,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66005,
+    "result": "success",
+    "steps": 227,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66006,
+    "result": "success",
+    "steps": 225,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66007,
+    "result": "success",
+    "steps": 226,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66008,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66009,
+    "result": "success",
+    "steps": 225,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10971428632736205,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66010,
+    "result": "success",
+    "steps": 225,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.11188235342502593,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66011,
+    "result": "success",
+    "steps": 230,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66012,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66013,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66014,
+    "result": "success",
+    "steps": 226,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.1090000006556511,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66015,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66016,
+    "result": "success",
+    "steps": 226,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10834285783767701,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66017,
+    "result": "success",
+    "steps": 228,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66018,
+    "result": "success",
+    "steps": 227,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525574,
+    "reason": "run",
+    "passed": 2
+  },
+  {
+    "seed": 66019,
+    "result": "success",
+    "steps": 231,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10357894834719203,
+    "reason": "run",
+    "passed": 2
+  }
+]

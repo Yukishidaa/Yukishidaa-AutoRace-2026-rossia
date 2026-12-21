@@ -1,0 +1,230 @@
+[
+  {
+    "seed": 65000,
+    "result": "success",
+    "steps": 267,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.1073333340883255,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65001,
+    "result": "success",
+    "steps": 274,
+    "brakes": 1,
+    "stops": [
+      122
+    ],
+    "activate": 0,
+    "lead": 0.10333333432674409,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65002,
+    "result": "success",
+    "steps": 261,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65003,
+    "result": "success",
+    "steps": 290,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65004,
+    "result": "success",
+    "steps": 272,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65005,
+    "result": "success",
+    "steps": 279,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65006,
+    "result": "success",
+    "steps": 281,
+    "brakes": 1,
+    "stops": [
+      137
+    ],
+    "activate": 0,
+    "lead": 0.10421052725691544,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65007,
+    "result": "success",
+    "steps": 263,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.07100000034272672,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65008,
+    "result": "success",
+    "steps": 296,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65009,
+    "result": "success",
+    "steps": 244,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65010,
+    "result": "success",
+    "steps": 250,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65011,
+    "result": "success",
+    "steps": 268,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.09142857202461786,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65012,
+    "result": "success",
+    "steps": 288,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65013,
+    "result": "success",
+    "steps": 282,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65014,
+    "result": "success",
+    "steps": 306,
+    "brakes": 1,
+    "stops": [
+      120
+    ],
+    "activate": 0,
+    "lead": 0.06305142872674126,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65015,
+    "result": "success",
+    "steps": 297,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.08863636418499729,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65016,
+    "result": "success",
+    "steps": 282,
+    "brakes": 1,
+    "stops": [
+      127
+    ],
+    "activate": 0,
+    "lead": 0.10484210616663883,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65017,
+    "result": "success",
+    "steps": 282,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65018,
+    "result": "success",
+    "steps": 289,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  },
+  {
+    "seed": 65019,
+    "result": "success",
+    "steps": 294,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525573,
+    "reason": "run",
+    "passed": 1
+  }
+]

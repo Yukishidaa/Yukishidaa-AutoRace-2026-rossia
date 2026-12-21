@@ -1,0 +1,243 @@
+[
+  {
+    "seed": 64000,
+    "result": "success",
+    "steps": 257,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.1093846160173416,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64001,
+    "result": "success",
+    "steps": 253,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.11353846192359926,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64002,
+    "result": "success",
+    "steps": 261,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64003,
+    "result": "success",
+    "steps": 260,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10952727335149594,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64004,
+    "result": "success",
+    "steps": 258,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.11169230818748475,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64005,
+    "result": "held",
+    "steps": 153,
+    "brakes": 12,
+    "stops": [
+      135,
+      138,
+      140,
+      142,
+      144,
+      146
+    ],
+    "activate": 0,
+    "lead": 0.11400000035762788,
+    "reason": "stop",
+    "passed": 1
+  },
+  {
+    "seed": 64006,
+    "result": "success",
+    "steps": 259,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10913207611947691,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64007,
+    "result": "success",
+    "steps": 264,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10843636432561009,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64008,
+    "result": "success",
+    "steps": 262,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64009,
+    "result": "success",
+    "steps": 260,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.11000000059604646,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64010,
+    "result": "success",
+    "steps": 259,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10890566103863267,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64011,
+    "result": "success",
+    "steps": 266,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10427586300619718,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64012,
+    "result": "success",
+    "steps": 264,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10800000071525576,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64013,
+    "result": "success",
+    "steps": 269,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10628275940130497,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64014,
+    "result": "success",
+    "steps": 258,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.11184000048637391,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64015,
+    "result": "held",
+    "steps": 163,
+    "brakes": 12,
+    "stops": [
+      145,
+      149,
+      151,
+      153,
+      155
+    ],
+    "activate": 0,
+    "lead": 0.10650000034645199,
+    "reason": "stop",
+    "passed": 1
+  },
+  {
+    "seed": 64016,
+    "result": "success",
+    "steps": 260,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10935849120032112,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64017,
+    "result": "success",
+    "steps": 262,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10821818252043294,
+    "reason": "run",
+    "passed": 3
+  },
+  {
+    "seed": 64018,
+    "result": "held",
+    "steps": 157,
+    "brakes": 12,
+    "stops": [
+      136,
+      139,
+      142,
+      145,
+      147,
+      149,
+      151
+    ],
+    "activate": 0,
+    "lead": 0.10504615445549668,
+    "reason": "stop",
+    "passed": 1
+  },
+  {
+    "seed": 64019,
+    "result": "success",
+    "steps": 261,
+    "brakes": 0,
+    "stops": [],
+    "activate": 0,
+    "lead": 0.10822641579609998,
+    "reason": "run",
+    "passed": 3
+  }
+]
